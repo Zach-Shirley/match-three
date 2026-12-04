@@ -1,0 +1,17 @@
+{
+  "name": "Match Three",
+  "short_name": "Match Three",
+  "description": "Swap sea-glass tiles to line up three or more. 12 levels and a 90-second Rush.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f2f3a",
+  "theme_color": "#0f2f3a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

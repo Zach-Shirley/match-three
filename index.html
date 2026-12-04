@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0f2f3a" />
+    <meta name="description" content="Match Three: swap sea-glass tiles to line up three or more. Make line, bomb and rainbow tiles, break the ice, and race the clock in Rush." />
+    <meta property="og:title" content="Match Three" />
+    <meta property="og:description" content="A sea-glass match-three puzzle: 12 levels with ice to break, plus a 90-second Rush." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Match Three</title>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <div class="hud" id="hud" hidden>
+      <div class="pill" id="p-level"><b id="h-level">1</b></div>
+      <div class="pill" id="p-score"><span class="lbl">Score</span><b id="h-score">0</b><span class="lbl" id="h-target"></span></div>
+      <div class="pill" id="p-moves"><b id="h-moves">20</b><span class="lbl" id="h-moves-lbl">moves</span></div>
+      <div class="pill" id="p-ice" hidden>❄ <b id="h-ice">0</b></div>
+      <button class="pill btn-hint" id="hint" type="button" aria-label="Hint">💡</button>
+      <button class="pill btn-pause" id="pause" type="button" aria-label="Pause">❚❚</button>
+    </div>
+    <div class="banner" id="banner"></div>
+
+    <section class="overlay" id="menu">
+      <div class="panel">
+        <h1 class="logo">Match <span>Three</span></h1>
+        <p class="tag">Swap sea-glass tiles to line up three or more of a kind.</p>
+        <div class="modes">
+          <button class="btn primary" id="go-levels" type="button">Levels</button>
+          <button class="btn primary" id="go-rush" type="button">⏱ Rush</button>
+        </div>
+        <button class="btn" id="how-btn" type="button">How to play</button>
+        <div class="toggles">
+          <button class="chip" id="music-btn" type="button" aria-pressed="true">♪ Music</button>
+          <button class="chip" id="sfx-btn" type="button" aria-pressed="true">🔊 Sound</button>
+        </div>
+        <p class="records" id="records"></p>
+      </div>
+    </section>
+
+    <section class="overlay" id="levels" hidden>
+      <div class="panel wide">
+        <div class="panel-head"><button class="btn ghost" id="levels-back" type="button">‹ Back</button><h2>Levels</h2></div>
+        <div class="level-grid" id="level-grid"></div>
+      </div>
+    </section>
+
+    <section class="overlay" id="how" hidden>
+      <div class="panel">
+        <h2>How to play</h2>
+        <ul class="how">
+          <li><b>Swap</b> two neighbouring tiles to line up 3 or more of the same kind. Drag a tile toward its neighbour, or tap one and then the other.</li>
+          <li>Keyboard: <b>arrows</b> move, <b>Space</b> picks a tile, then an <b>arrow</b> swaps it. <b>H</b> shows a hint.</li>
+          <li><b>4 in a line</b> makes a <b>line tile</b> that clears a whole row or column. An <b>L or T</b> shape makes a <b>bomb</b> that clears the tiles around it. <b>5 in a line</b> makes a <b>rainbow</b>: swap it with any tile to clear every tile of that kind.</li>
+          <li><b>Levels:</b> reach the target score before the moves run out. Some levels have <b>ice</b> ❄ under tiles: make matches on top of it to break it all.</li>
+          <li><b>Rush:</b> score as much as you can in 90 seconds.</li>
+          <li>Chain reactions score more. Esc or P pauses.</li>
+        </ul>
+        <button class="btn primary" id="how-close" type="button">Got it</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="paused" hidden>
+      <div class="panel">
+        <h2>Paused</h2>
+        <button class="btn primary" id="resume" type="button">Resume</button>
+        <button class="btn" id="restart" type="button">Restart</button>
+        <button class="btn" id="quit" type="button">Main menu</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="end" hidden>
+      <div class="panel">
+        <h2 id="end-title">Level clear!</h2>
+        <div class="end-stars" id="end-stars"></div>
+        <p class="end-score" id="end-score"></p>
+        <p class="tag" id="end-text"></p>
+        <button class="btn primary" id="end-primary" type="button">Next level</button>
+        <button class="btn" id="end-secondary" type="button">Menu</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

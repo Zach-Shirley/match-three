@@ -1,0 +1,119 @@
+import { describe, it, expect } from 'vitest';
+import { Board, LEVELS, N, type Tile } from '../src/engine';
+
+let id = 100000;
+/** Rows of digits (kinds); letters r/c/b/R = row/col/bomb/rainbow special on kind 0..; '.' unused. */
+function setGrid(b: Board, rows: string[]) {
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const ch = rows[y][x];
+    const sp = ch === 'R' ? 'rainbow' : ch === 'r' ? 'row' : ch === 'c' ? 'col' : ch === 'b' ? 'bomb' : 'none';
+    const kind = sp === 'none' ? Number(ch) : sp === 'rainbow' ? 0 : 5;
+    b.grid[y][x] = { kind, special: sp, id: id++ } as Tile;
+  }
+}
+// a background with no runs: a 4-colour checker of diagonals
+const BG = Array.from({ length: N }, (_, y) => Array.from({ length: N }, (_, x) => String((x + 2 * y) % 4 + 1)).join(''));
+const put = (rows: string[], x: number, y: number, s: string) => { rows[y] = rows[y].slice(0, x) + s + rows[y].slice(x + s.length); };
+const full = (b: Board) => b.grid.every(r => r.every(Boolean));
+
+describe('Match Three', () => {
+  it('new boards never start with a match and always have a move', () => {
+    for (let s = 1; s <= 200; s++) {
+      const b = new Board(LEVELS[s % 12], s);
+      expect(b.runs()).toEqual([]);
+      expect(b.findMove()).not.toBeNull();
+    }
+  });
+  it('a swap that makes no match is refused and changes nothing', () => {
+    const b = new Board(null, 3); const rows = [...BG]; setGrid(b, rows);
+    const before = JSON.stringify(b.grid);
+    expect(b.swap(0, 0, 1, 0)).toBe(false);
+    expect(b.swap(0, 0, 2, 0)).toBe(false);   // not neighbours
+    expect(JSON.stringify(b.grid)).toBe(before);
+  });
+  it('three in a row clear, score, and the board refills', () => {
+    const b = new Board(null, 4); const rows = [...BG];
+    put(rows, 0, 7, '00'); put(rows, 3, 7, '0'); setGrid(b, rows);   // 0 0 x 0 → swap x2 with x3
+    expect(b.swap(2, 7, 3, 7)).toBe(true);
+    const steps = b.settle();
+    expect(steps[0].cleared.length).toBe(3);
+    expect(b.score).toBeGreaterThanOrEqual(30);
+    expect(full(b)).toBe(true);
+    expect(b.runs()).toEqual([]);
+  });
+  it('four in a row makes a line tile; five makes a rainbow; a corner makes a bomb', () => {
+    let b = new Board(null, 5); let rows = [...BG];
+    put(rows, 0, 7, '000'); put(rows, 4, 7, '0'); setGrid(b, rows);
+    b.swap(3, 7, 4, 7); let s = b.step()!;
+    expect(s.made.map(m => m.tile.special)).toEqual(['col']);
+    b = new Board(null, 6); rows = [...BG];
+    put(rows, 0, 7, '00'); put(rows, 3, 7, '00'); put(rows, 2, 6, '0'); setGrid(b, rows);
+    b.swap(2, 6, 2, 7); s = b.step()!;
+    expect(s.made.map(m => m.tile.special)).toEqual(['rainbow']);
+    b = new Board(null, 7); rows = [...BG];
+    put(rows, 0, 7, '00'); put(rows, 2, 5, '0'); put(rows, 2, 6, '0'); put(rows, 3, 7, '0'); setGrid(b, rows);
+    b.swap(2, 7, 3, 7); s = b.step()!;
+    expect(s.made.map(m => m.tile.special)).toEqual(['bomb']);
+    expect(s.made[0]).toMatchObject({ x: 2, y: 7 });
+  });
+  it('a line tile caught in a match clears its whole row', () => {
+    const b = new Board(null, 8); const rows = [...BG];
+    put(rows, 0, 4, 'r'); setGrid(b, rows);
+    b.grid[4][0]!.kind = 0;
+    put(rows, 0, 0, ''); // keep
+    b.grid[5][0] = { kind: 0, special: 'none', id: id++ }; b.grid[6][1] = { kind: 0, special: 'none', id: id++ };
+    // column 0: rows 4,5 are kind 0, swap (1,6)->(0,6) brings a third
+    expect(b.swap(0, 6, 1, 6)).toBe(true);
+    const s = b.step()!;
+    expect(s.blasts.some(x => x.special === 'row')).toBe(true);
+    expect(s.cleared.length).toBeGreaterThanOrEqual(N + 2);
+  });
+  it('swapping a rainbow with a tile clears every tile of that kind', () => {
+    const b = new Board(null, 9); const rows = [...BG]; setGrid(b, rows);
+    b.grid[0][0] = { kind: 0, special: 'rainbow', id: id++ };
+    const kind = b.grid[0][1]!.kind;
+    const count = b.grid.flat().filter(t => t!.kind === kind && t!.special === 'none').length;
+    expect(b.swap(0, 0, 1, 0)).toBe(true);
+    const s = b.step()!;
+    expect(s.cleared.length).toBe(count + 1);
+  });
+  it('ice breaks when a tile on it clears, and a level needs both score and no ice', () => {
+    const b = new Board(LEVELS[3], 10);
+    const ice0 = b.iceLeft;
+    expect(ice0).toBe(16);
+    b.score = 999999;
+    expect(b.won).toBe(false);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) b.ice[y][x] = false;
+    expect(b.won).toBe(true);
+  });
+  it('a simple greedy player can beat most levels', () => {
+    let wins = 0;
+    for (let li = 0; li < LEVELS.length; li++) {
+      let best = 0; const lastScores: string[] = [];
+      for (let seed = 1; seed <= 3; seed++) {
+        const b = new Board(LEVELS[li], seed * 31 + li);
+        while (b.movesLeft > 0 && !b.won) {
+          // try every swap on a copy, keep the one that scores most (prefer breaking ice)
+          let pick: [number, number, number, number] | null = null, top = -1;
+          for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (const [dx, dy] of [[1, 0], [0, 1]]) {
+            if (x + dx >= N || y + dy >= N) continue;
+            const c = Object.assign(Object.create(Board.prototype), structuredClone({ ...b, r: undefined })) as Board;
+            (c as unknown as { r: () => number }).r = () => 0.5;
+            const iceBefore = c.iceLeft;
+            if (!c.swap(x, y, x + dx, y + dy)) continue;
+            const s0 = c.score; c.step();
+            const v = c.score - s0 + (iceBefore - c.iceLeft) * 60;
+            if (v > top) { top = v; pick = [x, y, x + dx, y + dy]; }
+          }
+          if (!pick) break;
+          b.swap(...pick); b.settle();
+        }
+        lastScores.push(b.score + '/' + b.iceLeft); if (b.won) { best = 1; }
+      }
+      wins += best;
+      console.log('L', li + 1, LEVELS[li].target, 'ice', !!LEVELS[li].ice, lastScores.join(' '));
+    }
+    console.log('greedy wins', wins, 'of', LEVELS.length);
+    expect(wins).toBeGreaterThanOrEqual(9);
+  }, 120000);
+});

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16505e"/><stop offset="1" stop-color="#0a2229"/></linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g>
+    <rect x="56" y="196" width="120" height="120" rx="24" fill="#ffffff" opacity=".09"/>
+    <rect x="196" y="196" width="120" height="120" rx="24" fill="#ffffff" opacity=".09"/>
+    <rect x="336" y="196" width="120" height="120" rx="24" fill="#ffffff" opacity=".09"/>
+    <path d="M116 300c-60-36-50-80-26-88 14-5 26 4 26 14 0-10 12-19 26-14 24 8 34 52-26 88z" fill="#ff6b6b"/>
+    <path d="M256 300c-60-36-50-80-26-88 14-5 26 4 26 14 0-10 12-19 26-14 24 8 34 52-26 88z" fill="#ff6b6b"/>
+    <path d="M396 300c-60-36-50-80-26-88 14-5 26 4 26 14 0-10 12-19 26-14 24 8 34 52-26 88z" fill="#ff6b6b"/>
+  </g>
+  <path d="M256 70l46 56h-92z" fill="#5fdd9d"/>
+  <path d="M120 400l40-40 40 40-40 40z" fill="#4fc3f7"/>
+  <circle cx="392" cy="400" r="40" fill="#ffb347"/>
+  <path d="M256 360l11 23 25 3-18 17 5 25-23-12-23 12 5-25-18-17 25-3z" fill="#ffe66d"/>
+</svg>
