@@ -133,6 +133,23 @@ function draw() {
     const scale = isSel ? 1.08 + 0.04 * Math.sin(clock * 8) : 1;
     drawTile(t.kind, t.special, bx + (d.x + ox + 0.5) * C + wig(x, y), by + (d.y + oy + 0.5) * C, C * scale);
   }
+  // hint: glowing rings around the two tiles and an arrow showing the swap
+  if (hint) {
+    const pulse = 0.55 + 0.45 * Math.sin(clock * 6);
+    const cx1 = bx + (hint[0] + 0.5) * C, cy1 = by + (hint[1] + 0.5) * C, cx2 = bx + (hint[2] + 0.5) * C, cy2 = by + (hint[3] + 0.5) * C;
+    g.save();
+    g.shadowColor = '#fff6a8'; g.shadowBlur = 16 * pulse;
+    g.strokeStyle = `rgba(255, 246, 168, ${0.5 + 0.5 * pulse})`; g.lineWidth = 3.5;
+    for (const [cx, cy] of [[cx1, cy1], [cx2, cy2]]) { g.beginPath(); g.roundRect(cx - C * 0.47, cy - C * 0.47, C * 0.94, C * 0.94, C * 0.2); g.stroke(); }
+    // double-headed arrow on the shared edge
+    const mx = (cx1 + cx2) / 2, my = (cy1 + cy2) / 2, horiz = hint[1] === hint[3];
+    g.translate(mx, my); if (!horiz) g.rotate(Math.PI / 2);
+    g.fillStyle = `rgba(255, 246, 168, ${0.7 + 0.3 * pulse})`;
+    const a = C * 0.16;
+    g.beginPath(); g.moveTo(-a * 1.6, 0); g.lineTo(-a * 0.5, -a); g.lineTo(-a * 0.5, a); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(a * 1.6, 0); g.lineTo(a * 0.5, -a); g.lineTo(a * 0.5, a); g.closePath(); g.fill();
+    g.restore();
+  }
   for (const p of pops) {
     const k = p.t / 0.25;
     drawTile(p.kind, p.special, bx + (p.x + 0.5) * C, by + (p.y + 0.5) * C, C * (1 + k * 0.5), Math.max(0, 1 - k));
@@ -295,7 +312,7 @@ function start(m: Mode, li = levelIdx) {
   timeLeft = RUSH_TIME; sel = null; hint = null; idleFor = 0;
   state = 'idle'; hideAll(); $('hud').hidden = false;
   setPlaying(true);
-  banner(m === 'rush' ? 'Rush: 90 seconds!' : LEVELS[li].ice ? `Level ${li + 1}: break the ice!` : `Level ${li + 1}`);
+  banner(m === 'rush' ? 'Rush: 90 seconds!' : LEVELS[li].ice ? `Level ${li + 1}: break the ice!` : `Level ${li + 1}: reach ${LEVELS[li].target.toLocaleString()}`);
   hud();
 }
 function hud() {
@@ -342,7 +359,7 @@ function openLevels() {
   const unlocked = Math.min(LEVELS.length - 1, st.findIndex(s => !s) < 0 ? st.length : st.findIndex(s => !s));
   $('level-grid').innerHTML = LEVELS.map((lv, i) => {
     const s = st[i] || 0, locked = i > unlocked;
-    return `<button class="level" type="button" data-i="${i}" ${locked ? 'disabled' : ''}><b>${i + 1}</b><span>${lv.ice ? '❄ Ice' : lv.target.toLocaleString()}</span>${locked ? '<span class="lock">🔒</span>' : `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span>`}</button>`;
+    return `<button class="level" type="button" data-i="${i}" ${locked ? 'disabled' : ''}><b>${i + 1}</b><span>${lv.ice ? '❄ ' : ''}${lv.target.toLocaleString()}</span><em>★★★ ${Math.ceil(lv.target * 1.8).toLocaleString()}</em>${locked ? '<span class="lock">🔒</span>' : `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span>`}</button>`;
   }).join('');
   show('levels');
 }

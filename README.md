@@ -1,6 +1,6 @@
 # Match Three
 
-**Status: Finished (v1.0, December 2026).** Playable on desktop and phones, installable, plays offline.
+**Status: Finished (v1.1, December 2026).** Playable on desktop and phones, installable, plays offline.
 
 A sea-glass match-three puzzle. Swap neighbouring tiles to line up three or more of a kind. Longer lines and corners make special tiles that clear rows, blast areas or wipe out a whole colour. There are 12 levels, some with ice to break, plus a 90-second Rush.
 
@@ -45,6 +45,11 @@ Vite and TypeScript with no runtime dependencies, drawn on a 2D canvas. `src/eng
   - ice and level goals;
   - a greedy one-move-ahead player beats at least 9 of the 12 levels (best of 3 boards each), so the targets are reachable.
 - Headless Chromium (Playwright): how-to, menu and level list at 1280×720, 390×844 and 844×390; real mouse drags making matches; a keyboard move; level 1 played to a win with the stars saved; Rush, pause and hint; the service worker registers. No console errors.
+- A Haiku play-test agent played the live v1.0 with real drags, taps and keys at desktop and phone sizes, with no console errors. Fixed in v1.1 from its findings:
+  - the hint (a small wobble) was nearly invisible; it is now glowing outlines with a swap arrow;
+  - the level list showed "❄ Ice" instead of the target on ice levels;
+  - star thresholds and how line tiles and bombs go off weren't explained; How to play now covers both, and each level button shows the ★★★ score.
+  - One reported stall on an ice level came from the test script's move finder treating rainbow tiles as a colour; the game was right to refuse those swaps.
 - Not tested: real phones and how the music sounds on phone speakers.
 
 ## Known limitations
