@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#0f2f3a" />
-    <meta name="description" content="Match Three: swap sea-glass tiles to line up three or more. Make line, bomb and rainbow tiles, break the ice, and race the clock in Rush." />
+    <meta name="description" content="Match Three: swap sea-glass tiles to line up three or more. Make line, bomb and rainbow tiles, break the ice, cut the kelp, and race the clock in Rush." />
     <meta property="og:title" content="Match Three" />
-    <meta property="og:description" content="A sea-glass match-three puzzle: 12 levels with ice to break, plus a 90-second Rush." />
+    <meta property="og:description" content="A sea-glass match-three puzzle: 24 levels with ice to break and kelp to cut, plus a 90-second Rush." />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icon-192.png" />
     <link rel="manifest" href="manifest.webmanifest" />
@@ -20,6 +20,7 @@
       <div class="pill" id="p-score"><span class="lbl">Score</span><b id="h-score">0</b><span class="lbl" id="h-target"></span></div>
       <div class="pill" id="p-moves"><b id="h-moves">20</b><span class="lbl" id="h-moves-lbl">moves</span></div>
       <div class="pill" id="p-ice" hidden>❄ <b id="h-ice">0</b></div>
+      <div class="pill" id="p-kelp" hidden>🌿 <b id="h-kelp">0</b></div>
       <button class="pill btn-hint" id="hint" type="button" aria-label="Hint">💡</button>
       <button class="pill btn-pause" id="pause" type="button" aria-label="Pause">❚❚</button>
     </div>
@@ -56,7 +57,7 @@
           <li><b>Swap</b> two neighbouring tiles to line up 3 or more of the same kind. Drag a tile toward its neighbour, or tap one and then the other.</li>
           <li>Keyboard: <b>arrows</b> move, <b>Space</b> picks a tile, then an <b>arrow</b> swaps it. <b>H</b> or the 💡 button shows a hint (it also appears by itself if you wait).</li>
           <li><b>4 in a line</b> makes a <b>line tile</b> that clears a whole row or column. An <b>L or T</b> shape makes a <b>bomb</b> that clears the tiles around it. <b>5 in a line</b> makes a <b>rainbow</b>: swap it with any tile to clear every tile of that kind. Line tiles and bombs go off when they're part of a match, or when you swap two specials together.</li>
-          <li><b>Levels:</b> reach the target score before the moves run out. Score 1.35× the target for ★★ and 1.8× for ★★★ (shown on each level button). Leftover moves score a bonus. Some levels have <b>ice</b> ❄ under tiles: make matches on top of it to break it all.</li>
+          <li><b>Levels:</b> reach the target score before the moves run out. Score 1.35× the target for ★★ and 1.8× for ★★★ (shown on each level button). Leftover moves score a bonus. Some levels have <b>ice</b> ❄ under tiles: make matches on top of it to break it all. From level 13, <b>kelp</b> 🌿 ties some tiles down: they can't be swapped, but each match through one cuts a strand, and every strand must be cut.</li>
           <li><b>Rush:</b> score as much as you can in 90 seconds.</li>
           <li>Chain reactions score more. Esc or P pauses.</li>
         </ul>

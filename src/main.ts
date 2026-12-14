@@ -95,6 +95,20 @@ function drawTile(kind: number, special: Special, cx: number, cy: number, size: 
   g.globalAlpha = 1;
 }
 
+/** seaweed strands tied round a wrapped tile, one or two */
+function drawKelp(cx: number, cy: number, size: number, n: number) {
+  g.save(); g.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const tilt = i ? -0.55 : 0.5, sway = Math.sin(clock * 2 + cx * 0.05 + i) * size * 0.03;
+    g.save(); g.translate(cx, cy); g.rotate(tilt);
+    g.strokeStyle = '#0f4d2c'; g.lineWidth = size * 0.17; g.beginPath(); g.moveTo(-size * 0.48, sway); g.quadraticCurveTo(0, -size * 0.12 - sway, size * 0.48, sway); g.stroke();
+    g.strokeStyle = '#3fae5e'; g.lineWidth = size * 0.11; g.stroke();
+    g.fillStyle = '#7be08f'; for (const k of [-0.28, 0, 0.28]) { g.beginPath(); g.ellipse(size * k, -size * 0.06, size * 0.07, size * 0.035, 0.6, 0, 7); g.fill(); }
+    g.restore();
+  }
+  g.restore();
+}
+
 // ---------- drawing ----------
 function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -132,6 +146,7 @@ function draw() {
     const isSel = sel && sel.x === x && sel.y === y;
     const scale = isSel ? 1.08 + 0.04 * Math.sin(clock * 8) : 1;
     drawTile(t.kind, t.special, bx + (d.x + ox + 0.5) * C + wig(x, y), by + (d.y + oy + 0.5) * C, C * scale);
+    if (t.kelp) drawKelp(bx + (d.x + ox + 0.5) * C, by + (d.y + oy + 0.5) * C, C, t.kelp);
   }
   // hint: glowing rings around the two tiles and an arrow showing the swap
   if (hint) {
@@ -218,6 +233,7 @@ function applyStep(s: Step) {
   else if (s.blasts.some(b => b.special === 'bomb')) sfx('bomb');
   else if (s.blasts.length) sfx('row');
   if (s.iceBroken.length) sfx('ice');
+  if (s.kelpCut.length) { sfx('kelp'); for (const k of s.kelpCut) for (let i = 0; i < 5; i++) sparks.push({ x: bx + (k.x + 0.5) * C, y: by + (k.y + 0.5) * C, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 200, t: 0, color: '#5fd17a' }); }
   if (s.chain === 3) banner('Nice chain!'); else if (s.chain === 5) banner('Amazing!');
   hud();
 }
@@ -298,7 +314,7 @@ function endGame(bonus = 0) {
     $('end-stars').textContent = '';
     $('end-score').textContent = score.toLocaleString();
     const lv = LEVELS[levelIdx];
-    $('end-text').textContent = board.iceLeft && board.score >= lv.target ? `So close! ${board.iceLeft} ice left to break.` : `The target was ${lv.target.toLocaleString()}${lv.ice ? ' with all the ice broken' : ''}. Try again!`;
+    $('end-text').textContent = board.score >= lv.target && (board.iceLeft || board.kelpLeft) ? `So close! ${[board.iceLeft ? `${board.iceLeft} ice` : '', board.kelpLeft ? `${board.kelpLeft} kelp` : ''].filter(Boolean).join(' and ')} left.` : `The target was ${lv.target.toLocaleString()}${lv.ice || lv.kelp ? ` with all the ${[lv.ice ? 'ice broken' : '', lv.kelp ? 'kelp cut' : ''].filter(Boolean).join(' and ')}` : ''}. Try again!`;
     $('end-primary').textContent = 'Try again';
   }
   setTimeout(() => { if (state === 'over') show('end'); }, 700);
@@ -312,7 +328,7 @@ function start(m: Mode, li = levelIdx) {
   timeLeft = RUSH_TIME; sel = null; hint = null; idleFor = 0;
   state = 'idle'; hideAll(); $('hud').hidden = false;
   setPlaying(true);
-  banner(m === 'rush' ? 'Rush: 90 seconds!' : LEVELS[li].ice ? `Level ${li + 1}: break the ice!` : `Level ${li + 1}: reach ${LEVELS[li].target.toLocaleString()}`);
+  banner(m === 'rush' ? 'Rush: 90 seconds!' : LEVELS[li].kelp ? `Level ${li + 1}: cut the kelp free!` : LEVELS[li].ice ? `Level ${li + 1}: break the ice!` : `Level ${li + 1}: reach ${LEVELS[li].target.toLocaleString()}`);
   hud();
 }
 function hud() {
@@ -326,6 +342,9 @@ function hud() {
   $('p-ice').hidden = !lv?.ice;
   $('h-ice').textContent = String(board.iceLeft);
   $('p-ice').classList.toggle('goal-ok', board.iceLeft === 0);
+  $('p-kelp').hidden = !lv?.kelp;
+  $('h-kelp').textContent = String(board.kelpLeft);
+  $('p-kelp').classList.toggle('goal-ok', board.kelpLeft === 0);
 }
 function banner(text: string) { const b = $('banner'); b.textContent = text; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 function pause() { if (state !== 'idle' && state !== 'swap' && state !== 'resolve') return; resumeTo = state; state = 'paused'; setPlaying(false); show('paused'); }
@@ -359,7 +378,7 @@ function openLevels() {
   const unlocked = Math.min(LEVELS.length - 1, st.findIndex(s => !s) < 0 ? st.length : st.findIndex(s => !s));
   $('level-grid').innerHTML = LEVELS.map((lv, i) => {
     const s = st[i] || 0, locked = i > unlocked;
-    return `<button class="level" type="button" data-i="${i}" ${locked ? 'disabled' : ''}><b>${i + 1}</b><span>${lv.ice ? '❄ ' : ''}${lv.target.toLocaleString()}</span><em>★★★ ${Math.ceil(lv.target * 1.8).toLocaleString()}</em>${locked ? '<span class="lock">🔒</span>' : `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span>`}</button>`;
+    return `<button class="level" type="button" data-i="${i}" ${locked ? 'disabled' : ''}><b>${i + 1}</b><span>${lv.kelp ? '🌿 ' : ''}${lv.ice ? '❄ ' : ''}${lv.target.toLocaleString()}</span><em>★★★ ${Math.ceil(lv.target * 1.8).toLocaleString()}</em>${locked ? '<span class="lock">🔒</span>' : `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span>`}</button>`;
   }).join('');
   show('levels');
 }

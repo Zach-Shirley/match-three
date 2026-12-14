@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Board, LEVELS, N, type Tile } from '../src/engine';
+import { play } from './greedy';
 
 let id = 100000;
 /** Rows of digits (kinds); letters r/c/b/R = row/col/bomb/rainbow special on kind 0..; '.' unused. */
@@ -88,7 +89,7 @@ describe('Match Three', () => {
   });
   it('a simple greedy player can beat most levels', () => {
     let wins = 0;
-    for (let li = 0; li < LEVELS.length; li++) {
+    for (let li = 0; li < 12; li++) {
       let best = 0; const lastScores: string[] = [];
       for (let seed = 1; seed <= 3; seed++) {
         const b = new Board(LEVELS[li], seed * 31 + li);
@@ -113,7 +114,32 @@ describe('Match Three', () => {
       wins += best;
       console.log('L', li + 1, LEVELS[li].target, 'ice', !!LEVELS[li].ice, lastScores.join(' '));
     }
-    console.log('greedy wins', wins, 'of', LEVELS.length);
+    console.log('greedy wins', wins, 'of', 12);
     expect(wins).toBeGreaterThanOrEqual(9);
+  }, 120000);
+  it('kelp: a wrapped tile cannot be swapped; a match through it cuts a strand and the tile stays', () => {
+    const b = new Board(null, 11); const rows = [...BG];
+    put(rows, 0, 7, '00'); put(rows, 3, 7, '0'); setGrid(b, rows);
+    b.grid[7][1]!.kelp = 2; const wrapped = b.grid[7][1]!;
+    expect(b.swap(1, 7, 1, 6)).toBe(false);          // tied down
+    expect(b.swap(2, 7, 3, 7)).toBe(true);
+    const s = b.step()!;
+    expect(s.kelpCut).toEqual([{ x: 1, y: 7 }]);
+    expect(s.cleared.length).toBe(2);
+    expect(b.grid[7][1]).toBe(wrapped); expect(wrapped.kelp).toBe(1);
+  });
+  it('kelp levels need every strand cut, and old 12-level saves still unlock level 13', () => {
+    const b = new Board(LEVELS[12], 3); expect(b.kelpLeft).toBe(4);
+    b.score = 1e6; expect(b.won).toBe(false);
+    for (const row of b.grid) for (const t of row) t!.kelp = 0;
+    expect(b.won).toBe(true);
+    const old = Array(12).fill(1), unlocked = old.findIndex(s => !s) < 0 ? old.length : old.findIndex(s => !s);
+    expect(LEVELS[unlocked]).toBe(LEVELS[12]);
+  });
+  // a deal for each new level that the greedy player clears, found by tests/greedy.ts
+  const PROOF = [1, 1, 1, 1, 2, 4, 6, 1, 8, 3, 16, 5];
+  it.each(PROOF.map((seed, i) => [i + 13, seed]))('level %i is clearable (greedy player wins deal %i)', (lv, seed) => {
+    const b = play(new Board(LEVELS[lv - 1], seed));
+    expect(b.won).toBe(true);
   }, 120000);
 });

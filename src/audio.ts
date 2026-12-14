@@ -60,7 +60,7 @@ function noiseHit(t: number, vol: number, dur: number, freq: number) {
   n.connect(f).connect(g).connect(sfxBus); n.start(t);
 }
 
-export type Sfx = 'swap' | 'nope' | 'match' | 'made' | 'row' | 'bomb' | 'rainbow' | 'ice' | 'win' | 'lose' | 'click' | 'tick' | 'best' | 'shuffle' | 'select';
+export type Sfx = 'swap' | 'nope' | 'match' | 'made' | 'row' | 'bomb' | 'rainbow' | 'ice' | 'kelp' | 'win' | 'lose' | 'click' | 'tick' | 'best' | 'shuffle' | 'select';
 export function sfx(kind: Sfx, n = 0) {
   const c = ensure(); if (!c || !prefs.sfx) return;
   const t = c.currentTime + 0.005;
@@ -73,6 +73,7 @@ export function sfx(kind: Sfx, n = 0) {
     case 'row': noiseHit(t, 0.08, 0.3, 3000); tone(sfxBus, t, 300, 0.06, 0.3, 'sawtooth', 1400); break;
     case 'bomb': noiseHit(t, 0.16, 0.45, 500); tone(sfxBus, t, 140, 0.14, 0.4, 'sine', 45); break;
     case 'rainbow': [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => tone(sfxBus, t + i * 0.035, mtof(m), 0.04, 0.2, 'triangle')); break;
+    case 'kelp': noiseHit(t, 0.05, 0.1, 1800); tone(sfxBus, t, 520, 0.05, 0.1, 'triangle', 300); tone(sfxBus, t + 0.05, 700, 0.04, 0.08, 'triangle', 420); break;
     case 'ice': noiseHit(t, 0.06, 0.12, 5000); tone(sfxBus, t, 2400, 0.03, 0.12, 'sine', 3200); break;
     case 'shuffle': for (let i = 0; i < 8; i++) noiseHit(t + i * 0.04, 0.03, 0.04, 2000 + i * 300); break;
     case 'win': [72, 76, 79, 84, 88].forEach((m, i) => marimba(sfxBus, t + i * 0.09, mtof(m), 0.08)); break;

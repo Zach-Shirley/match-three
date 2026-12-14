@@ -93,3 +93,5 @@ html, body { margin: 0; height: 100%; background: #0f2f3a; overflow: hidden; tou
 @media (max-width: 460px) { .pill .lbl { display: none; } .pill { padding: 6px 10px; } .pill b { font-size: 16px; } .level-grid { grid-template-columns: repeat(3, 1fr); } }
 @media (max-height: 520px) { .level-grid { grid-template-columns: repeat(6, 1fr); } #menu .modes { grid-column: 1 / -1; } }
 .pill[hidden] { display: none; }
+.panel { touch-action: pan-y; overscroll-behavior: contain; }
+.pill { white-space: nowrap; }

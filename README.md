@@ -2,7 +2,7 @@
 
 **Status: Finished (v1.1, December 2026).** Playable on desktop and phones, installable, plays offline.
 
-A sea-glass match-three puzzle. Swap neighbouring tiles to line up three or more of a kind. Longer lines and corners make special tiles that clear rows, blast areas or wipe out a whole colour. There are 12 levels, some with ice to break, plus a 90-second Rush.
+A sea-glass match-three puzzle. Swap neighbouring tiles to line up three or more of a kind. Longer lines and corners make special tiles that clear rows, blast areas or wipe out a whole colour. There are 24 levels, some with ice to break and kelp to cut, plus a 90-second Rush.
 
 **Play:** https://zach-shirley.github.io/match-three/
 
@@ -13,7 +13,7 @@ A sea-glass match-three puzzle. Swap neighbouring tiles to line up three or more
 - Swap two neighbouring tiles to make a line of 3 or more of the same kind. Drag a tile toward its neighbour, or tap one tile and then the other. A swap that makes no line bounces back.
 - Keyboard: arrows move the cursor, Space picks a tile, then an arrow swaps it. H shows a hint. One also appears after 7 idle seconds.
 - 4 in a line makes a line tile that clears a row or column. An L or T shape makes a bomb that clears the 3×3 around it. 5 in a line makes a rainbow: swap it with any tile to clear every tile of that kind. Specials caught in a blast go off too.
-- **Levels:** reach the target score within the moves. Ice levels also need every ice square broken, by clearing the tile on top of it. Leftover moves are worth 60 points each. Stars are for beating the target by a margin.
+- **Levels:** reach the target score within the moves. Ice levels also need every ice square broken, by clearing the tile on top of it. From level 13, kelp ties some tiles down: a wrapped tile can't be swapped, but a match through it cuts one strand and the tile stays. Every strand must be cut. Leftover moves are worth 60 points each. Stars are for beating the target by a margin.
 - **Rush:** score as much as you can in 90 seconds.
 - Chain reactions multiply the points (up to ×6). If no move is left, the board shuffles. Esc or P pauses.
 

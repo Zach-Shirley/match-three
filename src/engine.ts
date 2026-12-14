@@ -4,9 +4,10 @@
 export const N = 8;
 export const KINDS = 6;
 export type Special = 'none' | 'row' | 'col' | 'bomb' | 'rainbow';
-export interface Tile { kind: number; special: Special; id: number }
+/** kelp: strands of seaweed tied round a tile (0-2). A wrapped tile can't be swapped; matching it cuts one strand and the tile stays. */
+export interface Tile { kind: number; special: Special; id: number; kelp?: number }
 export type Cell = Tile | null;
-export interface Level { moves: number; target: number; ice?: string[]; kinds?: number }
+export interface Level { moves: number; target: number; ice?: string[]; kinds?: number; kelp?: string[] }
 
 // ice maps: '#' = ice under the tile. Rows top to bottom.
 const ICE_A = ['........', '........', '..####..', '..####..', '..####..', '..####..', '........', '........'];
@@ -28,6 +29,31 @@ export const LEVELS: Level[] = [
   { moves: 30, target: 3800 },
   { moves: 32, target: 4200, ice: ICE_D },
 ];
+// kelp maps: '1' or '2' strands on the tile dealt there
+const KELP_A = ['........', '........', '........', '...11...', '...11...', '........', '........', '........'];
+const KELP_B = ['........', '........', '.1....1.', '........', '........', '.1....1.', '........', '........'];
+const KELP_C = ['........', '........', '..1111..', '........', '........', '..1111..', '........', '........'];
+const KELP_D = ['........', '1......1', '........', '...22...', '...22...', '........', '1......1', '........'];
+const KELP_E = ['........', '..1..1..', '........', '.1.22.1.', '........', '..1..1..', '........', '........'];
+const KELP_F = ['........', '.2....2.', '........', '........', '........', '........', '.2....2.', '........'];
+const ICE_F = ['........', '........', '........', '########', '########', '........', '........', '........'];
+const ICE_G = ['#......#', '##....##', '.#....#.', '........', '........', '.#....#.', '##....##', '#......#'];
+const ICE_H = ['...##...', '...##...', '...##...', '########', '########', '...##...', '...##...', '...##...'];
+/** The second set, from level 13: kelp, then kelp with ice. */
+LEVELS.push(
+  { moves: 24, target: 1800, kelp: KELP_A },
+  { moves: 26, target: 2000, kelp: KELP_B },
+  { moves: 26, target: 2700, ice: ICE_F },
+  { moves: 28, target: 2600, kelp: KELP_C },
+  { moves: 30, target: 2900, kelp: KELP_A, ice: ICE_A },
+  { moves: 34, target: 3800, ice: ICE_H },
+  { moves: 28, target: 3700 },
+  { moves: 32, target: 3000, kelp: KELP_E },
+  { moves: 34, target: 3400, kelp: KELP_F },
+  { moves: 34, target: 2600, kelp: KELP_D },
+  { moves: 32, target: 3000, ice: ICE_G, kelp: KELP_B },
+  { moves: 36, target: 3800, kelp: KELP_C, ice: ICE_B },
+);
 export const RUSH_TIME = 90;
 
 export function rng(seed: number) {
@@ -42,6 +68,7 @@ export interface Step {
   falls: { id: number; fromY: number; x: number; y: number }[];
   spawns: { id: number; x: number; y: number; fromY: number }[];
   iceBroken: { x: number; y: number }[];
+  kelpCut: { x: number; y: number }[];
   points: number;
   chain: number;
 }
@@ -66,11 +93,15 @@ export class Board {
       for (let x = 0; x < N; x++) { this.grid[y].push(null); this.ice[y].push(level?.ice?.[y][x] === '#'); }
     }
     this.fillNoMatches();
+    if (level?.kelp) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const n = Number(level.kelp[y][x]); if (n) this.grid[y][x]!.kelp = n; }
+    if (level?.kelp && !this.findMove()) this.shuffle();
   }
+  get kelpLeft() { let n = 0; for (const row of this.grid) for (const t of row) n += t?.kelp ?? 0; return n; }
+  get hasKelp() { return !!this.level?.kelp; }
   get iceLeft() { let n = 0; for (const row of this.ice) for (const c of row) if (c) n++; return n; }
   get hasIce() { return !!this.level?.ice; }
   /** A level is won when the score target is met and all ice is broken. */
-  get won() { return !!this.level && this.score >= this.level.target && this.iceLeft === 0; }
+  get won() { return !!this.level && this.score >= this.level.target && this.iceLeft === 0 && this.kelpLeft === 0; }
   stars() {
     if (!this.level || !this.won) return 0;
     const extra = this.score / this.level.target;
@@ -113,7 +144,7 @@ export class Board {
   }
   private wouldMatch(x1: number, y1: number, x2: number, y2: number) {
     const a = this.grid[y1][x1], b = this.grid[y2][x2];
-    if (!a || !b) return false;
+    if (!a || !b || a.kelp || b.kelp) return false;
     if (a.special === 'rainbow' || b.special === 'rainbow') return true;
     if (a.special !== 'none' && b.special !== 'none') return true;
     this.grid[y1][x1] = b; this.grid[y2][x2] = a;
@@ -179,7 +210,7 @@ export class Board {
     const forced = this.pending?.forced;
     if (!runs.length && !forced?.size) { this.pending = null; if (!this.findMove()) this.shuffle(); return null; }
     this.chain++;
-    const st: Step = { cleared: [], made: [], blasts: [], falls: [], spawns: [], iceBroken: [], points: 0, chain: this.chain };
+    const st: Step = { cleared: [], made: [], blasts: [], falls: [], spawns: [], iceBroken: [], kelpCut: [], points: 0, chain: this.chain };
     const clear = new Set<string>(forced ?? []);
     const key = (x: number, y: number) => `${x},${y}`;
     // specials made by long runs and corners
@@ -194,14 +225,17 @@ export class Board {
       const kind = this.grid[r.cells[0][1]][r.cells[0][0]]!.kind;
       const pick = (cells: [number, number][]) => {
         const s = swapCells.find(([sx, sy]) => cells.some(([x, y]) => x === sx && y === sy));
-        return s ? [s[0], s[1]] : cells[Math.floor(cells.length / 2)];
+        if (s) return [s[0], s[1]];
+        const free = cells.filter(([x, y]) => !this.grid[y][x]?.kelp);   // never put a new special on a wrapped tile
+        return free.length ? free[Math.floor(free.length / 2)] : cells[Math.floor(cells.length / 2)];
       };
       if (r.cells.length >= 5) { const [x, y] = pick(r.cells); make.push({ x, y, special: 'rainbow', kind }); counted.add(i); }
       else if (crossIdx >= 0) {
         const o = runs[crossIdx];
         const shared = r.cells.find(([x, y]) => o.cells.some(([ox, oy]) => ox === x && oy === y))!;
+        const wrapped = !!this.grid[shared[1]][shared[0]]?.kelp;
         if (o.cells.length >= 5) { const [x, y] = pick(o.cells); make.push({ x, y, special: 'rainbow', kind }); }
-        else make.push({ x: shared[0], y: shared[1], special: 'bomb', kind });
+        else if (!wrapped) make.push({ x: shared[0], y: shared[1], special: 'bomb', kind });
         counted.add(i); counted.add(crossIdx);
       } else if (r.cells.length === 4) { const [x, y] = pick(r.cells); make.push({ x, y, special: r.dir === 'h' ? 'col' : 'row', kind }); counted.add(i); }
     });
@@ -236,6 +270,7 @@ export class Board {
     for (const k of clear) {
       const [x, y] = k.split(',').map(Number);
       const t = this.grid[y][x]; if (!t) continue;
+      if (t.kelp) { t.kelp--; st.kelpCut.push({ x, y }); continue; }   // the strand is cut; the tile stays
       st.cleared.push({ x, y, tile: t });
       this.grid[y][x] = null;
       if (this.ice[y][x]) { this.ice[y][x] = false; st.iceBroken.push({ x, y }); }
@@ -244,7 +279,7 @@ export class Board {
       const t = this.newTile(m.kind); t.special = m.special;
       this.grid[m.y][m.x] = t; st.made.push({ x: m.x, y: m.y, tile: t });
     }
-    st.points = (st.cleared.length * 10 + st.made.length * 50 + st.iceBroken.length * 20) * Math.min(this.chain, 6);
+    st.points = (st.cleared.length * 10 + st.made.length * 50 + st.iceBroken.length * 20 + st.kelpCut.length * 30) * Math.min(this.chain, 6);
     this.score += st.points;
     // gravity and refill
     for (let x = 0; x < N; x++) {
