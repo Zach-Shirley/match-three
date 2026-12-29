@@ -1,6 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { Board, FIRST_DIVE, isOpen, LEVELS, N, type Tile } from '../src/engine';
 import { play } from './greedy';
+
+// these tests are long sums; a pause between them lets vitest hear back on a busy computer
+beforeEach(() => new Promise<void>(r => setTimeout(r, 5)));
 
 let id = 100000;
 /** Rows of digits (kinds); letters r/c/b/R = row/col/bomb/rainbow special on kind 0..; '.' unused. */
