@@ -1,15 +1,17 @@
 import './style.css';
-import { Board, LEVELS, N, RUSH_TIME, type Special, type Step } from './engine';
+import { Board, FIRST_DIVE, isOpen, LEVELS, N, RUSH_TIME, type Special, type Step } from './engine';
 import { getPrefs, setMusic, setPlaying, setSfx, sfx, unlock } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const cv = $<HTMLCanvasElement>('scene');
-const g = cv.getContext('2d')!;
+let g = cv.getContext('2d')!;
 const store = {
   get stars(): number[] { try { return JSON.parse(localStorage.getItem('match-three.stars') || '[]'); } catch { return []; } },
   set stars(v: number[]) { localStorage.setItem('match-three.stars', JSON.stringify(v)); },
   get rush() { return Number(localStorage.getItem('match-three.rush') || 0); },
   set rush(v: number) { localStorage.setItem('match-three.rush', String(v)); },
+  get tips(): string[] { try { const v = JSON.parse(localStorage.getItem('match-three.tips') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } },
+  set tips(v: string[]) { localStorage.setItem('match-three.tips', JSON.stringify(v)); },
 };
 
 type Mode = 'level' | 'rush';
@@ -36,10 +38,13 @@ function resize() {
   W = innerWidth; H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr;
   cv.style.width = `${W}px`; cv.style.height = `${H}px`;
-  const top = 60;
-  C = Math.floor(Math.min((W - 20) / N, (H - top - 16) / N, 76));
+  const top = 60, under = H > 560 ? 52 : 0;   // room for a tip under the board; on a sideways phone it sits beside it
+  C = Math.floor(Math.min((W - 20) / N, (H - top - under - 16) / N, 76));
   bx = Math.round((W - C * N) / 2);
-  by = Math.round(top + (H - top - 8 - C * N) / 2);
+  by = Math.round(top + (H - top - under - 8 - C * N) / 2);
+  const t = $('tip').style;
+  if (under) { t.left = '50%'; t.top = `${by + C * N + 16}px`; t.maxWidth = `${Math.min(W - 24, 460)}px`; t.transform = 'translateX(-50%)'; }
+  else { t.left = `${bx + C * N + 20}px`; t.top = `${by}px`; t.maxWidth = `${bx - 32}px`; t.transform = 'none'; }
 }
 addEventListener('resize', resize); resize();
 
@@ -64,6 +69,17 @@ function shape(kind: number, cx: number, cy: number, r: number) {
 function drawTile(kind: number, special: Special, cx: number, cy: number, size: number, alpha = 1) {
   const r = size * 0.4;
   g.globalAlpha = alpha;
+  if (special === 'chest') {
+    const w = r * 1.9, h = r * 1.5, x = cx - w / 2, y = cy - h / 2, lid = h * 0.42;
+    g.fillStyle = '#6b3d17'; g.beginPath(); g.roundRect(x, y + r * 0.06, w, h, r * 0.2); g.fill();
+    g.fillStyle = '#b8732d'; g.beginPath(); g.roundRect(x, y, w, lid, [r * 0.45, r * 0.45, 0, 0]); g.fill();
+    g.fillStyle = '#9a5b20'; g.beginPath(); g.roundRect(x, y + lid, w, h - lid, [0, 0, r * 0.2, r * 0.2]); g.fill();
+    g.fillStyle = '#ffd45e'; g.fillRect(x, y + lid - r * 0.08, w, r * 0.16);
+    for (const k of [0.14, 0.76]) g.fillRect(x + w * k, y, w * 0.1, h);
+    g.beginPath(); g.roundRect(cx - r * 0.2, y + lid - r * 0.14, r * 0.4, r * 0.48, r * 0.08); g.fill();
+    g.fillStyle = '#5a3210'; g.beginPath(); g.arc(cx, y + lid + r * 0.08, r * 0.08, 0, 7); g.fill();
+    g.globalAlpha = 1; return;
+  }
   if (special === 'rainbow') {
     const grad = g.createConicGradient(clock * 2, cx, cy);
     COLORS.forEach((c, i) => grad.addColorStop(i / COLORS.length, c)); grad.addColorStop(1, COLORS[0]);
@@ -93,6 +109,18 @@ function drawTile(kind: number, special: Special, cx: number, cy: number, size: 
     g.fillStyle = 'rgba(20,20,30,0.55)'; g.beginPath(); g.arc(cx, cy, r * 0.28, 0, 7); g.fill();
   }
   g.globalAlpha = 1;
+}
+
+/** A little picture of a tile, for the goals and the level list. */
+const icons = new Map<string, string>();
+function icon(kind: number, special: Special = 'none') {
+  const key = `${kind}${special}`;
+  if (!icons.has(key)) {
+    const c = document.createElement('canvas'), keep = g; c.width = c.height = 64;
+    g = c.getContext('2d')!; drawTile(kind, special, 32, 32, 72); g = keep;
+    icons.set(key, `<img src="${c.toDataURL()}" alt="${special === 'chest' ? 'chests' : ['hearts', 'pearls', 'stars', 'triangles', 'diamonds', 'hexagons'][kind]}">`);
+  }
+  return icons.get(key)!;
 }
 
 /** seaweed strands tied round a wrapped tile, one or two */
@@ -129,6 +157,14 @@ function draw() {
       g.fillStyle = 'rgba(200,240,255,0.42)'; g.beginPath(); g.roundRect(bx + x * C + 3, by + y * C + 3, C - 6, C - 6, C * 0.16); g.fill();
       g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(bx + x * C + C * 0.2, by + y * C + C * 0.3); g.lineTo(bx + x * C + C * 0.45, by + y * C + C * 0.55); g.lineTo(bx + x * C + C * 0.35, by + y * C + C * 0.8); g.stroke();
+    }
+  }
+  // where the chests are heading: a sandy strip along the bottom row, with an arrow under each one's column
+  if (state !== 'menu' && board.chestsLeft) {
+    g.fillStyle = `rgba(255, 212, 94, ${0.16 + 0.06 * Math.sin(clock * 3)})`; g.beginPath(); g.roundRect(bx, by + C * (N - 1), C * N, C, C * 0.18); g.fill();
+    for (let x = 0; x < N; x++) if (board.grid.some(row => row[x]?.special === 'chest')) {
+      const ax = bx + (x + 0.5) * C, ay = by + C * N + 1 + Math.sin(clock * 4) * 1.5;
+      g.fillStyle = '#ffd45e'; g.beginPath(); g.moveTo(ax - C * 0.16, ay - 2); g.lineTo(ax + C * 0.16, ay - 2); g.lineTo(ax, ay + 6); g.closePath(); g.fill();
     }
   }
   // tiles (clipped to the board so new tiles drop in from the top edge)
@@ -226,7 +262,7 @@ function applyStep(s: Step) {
   for (const sp of s.spawns) disp.set(sp.id, { x: sp.x, y: sp.fromY, vy: 0 });
   for (const b of s.blasts) beams.push({ x: b.x, y: b.y, special: b.special, t: 0 });
   const mid = s.cleared[Math.floor(s.cleared.length / 2)];
-  if (mid) texts.push({ x: mid.x, y: mid.y, text: `+${s.points}`, t: 0 });
+  if (mid && s.points) texts.push({ x: mid.x, y: mid.y, text: `+${s.points}`, t: 0 });
   sfx('match', s.chain - 1);
   if (s.made.length) sfx('made');
   if (s.blasts.some(b => b.special === 'rainbow')) sfx('rainbow');
@@ -234,6 +270,10 @@ function applyStep(s: Step) {
   else if (s.blasts.length) sfx('row');
   if (s.iceBroken.length) sfx('ice');
   if (s.kelpCut.length) { sfx('kelp'); for (const k of s.kelpCut) for (let i = 0; i < 5; i++) sparks.push({ x: bx + (k.x + 0.5) * C, y: by + (k.y + 0.5) * C, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 200, t: 0, color: '#5fd17a' }); }
+  for (const c of s.sunk) { texts.push({ x: c.x, y: c.y - 0.6, text: 'Treasure!', t: 0 }); for (let i = 0; i < 16; i++) sparks.push({ x: bx + (c.x + 0.5) * C, y: by + (c.y + 0.5) * C, vx: (Math.random() - 0.5) * 340, vy: -Math.random() * 380, t: 0, color: '#ffd45e' }); }
+  if (s.sunk.length) sfx('made');
+  const made = s.made[0]?.tile.special;
+  if (made) showTip(made === 'col' ? 'row' : made);
   if (s.chain === 3) banner('Nice chain!'); else if (s.chain === 5) banner('Amazing!');
   hud();
 }
@@ -266,7 +306,7 @@ function frame(now: number) {
   if (state === 'idle') {
     if (mode === 'rush' && timeLeft <= 0) endGame();
     idleFor += dt;
-    if (idleFor > 7 && !hint) hint = board.findMove();
+    if (idleFor > (tip === 'swap' ? 1.2 : 7) && !hint) hint = bestMove();
   }
   draw();
   requestAnimationFrame(frame);
@@ -275,8 +315,47 @@ function trySwap(x1: number, y1: number, x2: number, y2: number) {
   if (state !== 'idle') return;
   if (x2 < 0 || y2 < 0 || x2 >= N || y2 >= N) return;
   sel = null; hint = null; idleFor = 0;
-  if (board.swap(x1, y1, x2, y2)) { sfx('swap'); state = 'resolve'; resolveWait = 0.12; hud(); }
+  if (board.swap(x1, y1, x2, y2)) { if (tip && board.moves - tipAt >= (tip === 'swap' ? 1 : 2)) hideTip(); sfx('swap'); state = 'resolve'; resolveWait = 0.12; hud(); }
   else { sfx('nope'); nudge = { a: [x1, y1], b: [x2, y2], t: 0 }; }
+}
+/** The hint: of all the swaps there are, the one that does most for the level's goals right away. */
+function bestMove() {
+  let pick: [number, number, number, number] | null = null, top = -Infinity;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (const [dx, dy] of [[1, 0], [0, 1]]) {
+    const v = board.worth(x, y, x + dx, y + dy);
+    if (v !== null && v > top) { top = v; pick = [x, y, x + dx, y + dy]; }
+  }
+  return pick;
+}
+
+// ---------- tips: one line, once each, when the thing first matters ----------
+const TIPS = {
+  swap: 'Swap two neighbours to line up 3 the same. Try the glowing pair!',
+  goal: 'Reach the score before your moves run out.',
+  row: 'You made a striped tile! Match it to clear a whole line.',
+  bomb: 'You made a bomb! Match it to blast the tiles around it.',
+  rainbow: 'A rainbow! Swap it with any tile to clear every one of that kind.',
+  ice: 'Match on top of the ice to break it.',
+  kelp: 'Tied tiles can\'t be swapped. Match them to cut them loose.',
+  chest: 'Clear the tiles under a chest to sink it to the bottom row.',
+  collect: 'Collect the tiles shown at the top. Others don\'t count here.',
+} as const;
+type Tip = keyof typeof TIPS;
+let tip: Tip | null = null, tipAt = 0;
+function showTip(...wanted: string[]) {
+  const seen = store.tips, t = wanted.find(k => k in TIPS && !seen.includes(k)) as Tip | undefined;
+  if (!t) return;
+  tip = t; tipAt = board.moves; store.tips = [...seen, t];
+  $('tip').textContent = TIPS[t]; $('tip').hidden = false;
+}
+function hideTip() { tip = null; $('tip').hidden = true; if (mode === 'level' && levelIdx === 0 && board.moves === 1) showTip('goal'); }
+/** What a level is called: 1-24, then the treasure dives counted from 1. */
+const levelName = (i: number) => i < FIRST_DIVE ? `Level ${i + 1}` : `Dive ${i - FIRST_DIVE + 1}`;
+/** The level after this one in its set; at the end of a set, the first unbeaten level that's open (or -1). */
+function afterThis() {
+  const st = store.stars, i = levelIdx + 1;
+  if (i < LEVELS.length && i !== FIRST_DIVE && isOpen(i, st)) return i;
+  return LEVELS.findIndex((_, k) => !st[k] && isOpen(k, st));
 }
 function checkEnd() {
   if (mode === 'rush') return;
@@ -288,7 +367,8 @@ function checkEnd() {
   } else if (board.movesLeft <= 0) endGame();
 }
 function endGame(bonus = 0) {
-  state = 'over'; setPlaying(false); sel = null; hint = null;
+  state = 'over'; setPlaying(false); sel = null; hint = null; tip = null; $('tip').hidden = true;
+  $('end-dives').hidden = true;
   const score = board.score;
   if (mode === 'rush') {
     const prev = store.rush, isBest = score > prev;
@@ -300,21 +380,24 @@ function endGame(bonus = 0) {
     $('end-text').textContent = isBest ? (prev ? `New best! (was ${prev.toLocaleString()})` : 'Your first Rush score!') : `Your best is ${prev.toLocaleString()}.`;
     $('end-primary').textContent = 'Play again';
   } else if (board.won) {
-    const st = board.stars(), stars = store.stars;
+    const st = board.stars(), stars = store.stars, hadDives = isOpen(FIRST_DIVE, stars);
     stars[levelIdx] = Math.max(stars[levelIdx] || 0, st); store.stars = stars;
     sfx('win');
-    $('end-title').textContent = `Level ${levelIdx + 1} clear!`;
+    $('end-title').textContent = `${levelName(levelIdx)} clear!`;
     $('end-stars').innerHTML = '★'.repeat(st) + `<i>${'★'.repeat(3 - st)}</i>`;
     $('end-score').textContent = score.toLocaleString();
     $('end-text').textContent = bonus ? `Includes ${bonus.toLocaleString()} bonus for ${bonus / 60} move${bonus === 60 ? '' : 's'} left.` : 'Cleared on the last move!';
-    $('end-primary').textContent = levelIdx < LEVELS.length - 1 ? 'Next level' : 'Play again';
+    if (!LEVELS[levelIdx].target && st < 3) $('end-text').textContent += ` Finish with ${Math.ceil(LEVELS[levelIdx].moves * (st === 2 ? 0.3 : 0.12))} moves left for ${st === 2 ? '★★★' : '★★'}.`;
+    const next = afterThis();
+    $('end-primary').textContent = next < 0 ? 'Play again' : next === levelIdx + 1 ? (next < FIRST_DIVE ? 'Next level' : 'Next dive') : `Play ${levelName(next).toLowerCase()}`;
+    if (!hadDives && isOpen(FIRST_DIVE, stars)) { $('end-text').textContent = 'Treasure dives are open! Sink the chests and collect tiles.'; $('end-dives').hidden = false; }
   } else {
     sfx('lose');
     $('end-title').textContent = 'Out of moves';
     $('end-stars').textContent = '';
     $('end-score').textContent = score.toLocaleString();
     const lv = LEVELS[levelIdx];
-    $('end-text').textContent = board.score >= lv.target && (board.iceLeft || board.kelpLeft) ? `So close! ${[board.iceLeft ? `${board.iceLeft} ice` : '', board.kelpLeft ? `${board.kelpLeft} kelp` : ''].filter(Boolean).join(' and ')} left.` : `The target was ${lv.target.toLocaleString()}${lv.ice || lv.kelp ? ` with all the ${[lv.ice ? 'ice broken' : '', lv.kelp ? 'kelp cut' : ''].filter(Boolean).join(' and ')}` : ''}. Try again!`;
+    $('end-text').textContent = !lv.target ? `Still to go: ${[board.chestsLeft ? `${board.chestsLeft} chest${board.chestsLeft > 1 ? 's' : ''}` : '', board.collectLeft ? `${board.collectLeft} tile${board.collectLeft > 1 ? 's' : ''}` : '', board.iceLeft ? `${board.iceLeft} ice` : '', board.kelpLeft ? `${board.kelpLeft} kelp` : ''].filter(Boolean).join(', ')}.` : board.score >= lv.target && (board.iceLeft || board.kelpLeft) ? `So close! ${[board.iceLeft ? `${board.iceLeft} ice` : '', board.kelpLeft ? `${board.kelpLeft} kelp` : ''].filter(Boolean).join(' and ')} left.` : `The target was ${lv.target.toLocaleString()}${lv.ice || lv.kelp ? ` with all the ${[lv.ice ? 'ice broken' : '', lv.kelp ? 'kelp cut' : ''].filter(Boolean).join(' and ')}` : ''}. Try again!`;
     $('end-primary').textContent = 'Try again';
   }
   setTimeout(() => { if (state === 'over') show('end'); }, 700);
@@ -328,14 +411,22 @@ function start(m: Mode, li = levelIdx) {
   timeLeft = RUSH_TIME; sel = null; hint = null; idleFor = 0;
   state = 'idle'; hideAll(); $('hud').hidden = false;
   setPlaying(true);
-  banner(m === 'rush' ? 'Rush: 90 seconds!' : LEVELS[li].kelp ? `Level ${li + 1}: cut the kelp free!` : LEVELS[li].ice ? `Level ${li + 1}: break the ice!` : `Level ${li + 1}: reach ${LEVELS[li].target.toLocaleString()}`);
+  const L = LEVELS[li];
+  tip = null; $('tip').hidden = true;
+  if (m === 'level') showTip(...(store.stars[0] || li ? [] : ['swap']), ...(L.chests ? ['chest'] : []), ...(L.collect ? ['collect'] : []), ...(L.kelp ? ['kelp'] : []), ...(L.ice ? ['ice'] : [])); else if (!store.stars[0]) showTip('swap');
+  banner(m === 'rush' ? 'Rush: 90 seconds!' : L.chests ? `${levelName(li)}: sink the ${L.chests.join('').split('c').length > 2 ? 'chests' : 'chest'}!` : L.collect ? `${levelName(li)}: collect!` : LEVELS[li].kelp ? `Level ${li + 1}: cut the kelp free!` : LEVELS[li].ice ? `Level ${li + 1}: break the ice!` : `Level ${li + 1}: reach ${LEVELS[li].target.toLocaleString()}`);
   hud();
 }
 function hud() {
   const lv = mode === 'level' ? LEVELS[levelIdx] : null;
-  $('h-level').textContent = lv ? `Lv ${levelIdx + 1}` : '⏱';
+  $('h-level').textContent = lv ? (levelIdx < FIRST_DIVE ? `Lv ${levelIdx + 1}` : levelName(levelIdx)) : '⏱';
+  $('p-score').hidden = !!lv && !lv.target;   // dives have no score to reach
+  const goals = lv && !lv.target ? [...(lv.chests ? [[icon(-1, 'chest'), board.chestsLeft] as const] : []), ...(lv.collect ?? []).map(([k]) => [icon(k), board.wanted(k)] as const)] : [];
+  $('p-goals').hidden = !goals.length;
+  const html = goals.map(([i, n]) => `<span class="goal">${i}<b class="${n ? '' : 'done'}">${n || '✓'}</b></span>`).join('');
+  if ($('p-goals').dataset.html !== html) { $('p-goals').dataset.html = html; $('p-goals').innerHTML = html; }
   $('h-score').textContent = board.score.toLocaleString();
-  $('h-target').textContent = lv ? `/ ${lv.target.toLocaleString()}` : '';
+  $('h-target').textContent = lv?.target ? `/ ${lv.target.toLocaleString()}` : '';
   $('p-score').classList.toggle('goal-ok', !!lv && board.score >= lv.target);
   $('h-moves').textContent = lv ? String(board.movesLeft) : `${Math.ceil(timeLeft)}`;
   $('h-moves-lbl').textContent = lv ? 'moves' : 's';
@@ -364,7 +455,7 @@ function syncToggles() {
   $('sfx-btn').setAttribute('aria-pressed', String(p.sfx)); $('sfx-btn').textContent = `🔊 Sound: ${p.sfx ? 'On' : 'Off'}`;
 }
 function openMenu() {
-  state = 'menu'; setPlaying(false); $('hud').hidden = true; sel = null; hint = null;
+  state = 'menu'; setPlaying(false); $('hud').hidden = true; sel = null; hint = null; tip = null; $('tip').hidden = true;
   board = new Board(LEVELS[2], 77); disp.clear();
   const st = store.stars, total = st.reduce((a, b) => a + (b || 0), 0);
   const bits = [];
@@ -375,10 +466,10 @@ function openMenu() {
 }
 function openLevels() {
   const st = store.stars;
-  const unlocked = Math.min(LEVELS.length - 1, st.findIndex(s => !s) < 0 ? st.length : st.findIndex(s => !s));
   $('level-grid').innerHTML = LEVELS.map((lv, i) => {
-    const s = st[i] || 0, locked = i > unlocked;
-    return `<button class="level" type="button" data-i="${i}" ${locked ? 'disabled' : ''}><b>${i + 1}</b><span>${lv.kelp ? '🌿 ' : ''}${lv.ice ? '❄ ' : ''}${lv.target.toLocaleString()}</span><em>★★★ ${Math.ceil(lv.target * 1.8).toLocaleString()}</em>${locked ? '<span class="lock">🔒</span>' : `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span>`}</button>`;
+    const s = st[i] || 0, locked = !isOpen(i, st), dive = i >= FIRST_DIVE;
+    const goal = dive ? `<span class="icons">${lv.chests ? icon(-1, 'chest') : ''}${(lv.collect ?? []).map(([k]) => icon(k)).join('')}${lv.kelp ? '🌿' : ''}${lv.ice ? '❄' : ''}</span>` : '';
+    return (i === FIRST_DIVE ? `<h3>Treasure dives${isOpen(i, st) ? '' : ' <em>open after level 2</em>'}</h3>` : '') + `<button class="level" type="button" data-i="${i}" ${locked ? 'disabled' : ''}><b>${dive ? i - FIRST_DIVE + 1 : i + 1}</b>${dive ? `${goal}<em>${lv.moves} moves</em>` : `<span>${lv.kelp ? '🌿 ' : ''}${lv.ice ? '❄ ' : ''}${lv.target.toLocaleString()}</span><em>★★★ ${Math.ceil(lv.target * 1.8).toLocaleString()}</em>`}${locked ? '<span class="lock">🔒</span>' : `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span>`}</button>`;
   }).join('');
   show('levels');
 }
@@ -393,14 +484,16 @@ click('go-levels', openLevels);
 click('go-rush', () => start('rush'));
 click('levels-back', openMenu);
 click('how-btn', () => show('how'));
-click('how-close', () => { localStorage.setItem('match-three.seenHow', '1'); openMenu(); });
+click('how-close', openMenu);
+click('end-dives', () => start('level', FIRST_DIVE));
 click('pause', pause);
-click('hint', () => { if (state === 'idle') { hint = board.findMove(); idleFor = 0; } });
+click('hint', () => { if (state === 'idle') { hint = bestMove(); idleFor = 0; } });
 click('resume', resume);
 click('restart', () => start(mode, levelIdx));
 click('quit', openMenu);
 click('end-primary', () => {
-  if (mode === 'level' && board.won && levelIdx < LEVELS.length - 1) start('level', levelIdx + 1);
+  const next = afterThis();
+  if (mode === 'level' && board.won && next >= 0) start('level', next);
   else start(mode, levelIdx);
 });
 click('end-secondary', openMenu);
@@ -458,11 +551,11 @@ addEventListener('keydown', e => {
     else { sel = { x: cursor.x, y: cursor.y }; sfx('select'); }
     return;
   }
-  if (playing && k === 'h' && state === 'idle') { hint = board.findMove(); idleFor = 0; return; }
+  if (playing && k === 'h' && state === 'idle') { hint = bestMove(); idleFor = 0; return; }
   if (k === 'escape' || k === 'p') {
     if (playing) { if (k === 'escape' && sel) { sel = null; return; } return pause(); }
     if (state === 'paused') return resume();
-    if (k === 'escape' && !$('how').hidden) { localStorage.setItem('match-three.seenHow', '1'); return openMenu(); }
+    if (k === 'escape' && !$('how').hidden) return openMenu();
     if (k === 'escape' && (!$('end').hidden || !$('levels').hidden)) return openMenu();
   }
   if (!$('end').hidden && k === 'enter' && document.activeElement === document.body) { e.preventDefault(); $('end-primary').click(); }
@@ -470,7 +563,7 @@ addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 addEventListener('blur', () => pause());
 
-if (!localStorage.getItem('match-three.seenHow')) { openMenu(); show('how'); } else openMenu();
+openMenu();
 requestAnimationFrame(frame);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
@@ -481,5 +574,5 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   get board() { return board; },
   get state() { return state; },
   get layout() { return { bx, by, C }; },
-  start, trySwap,
+  start, trySwap, best: bestMove,
 };

@@ -18,12 +18,14 @@
     <div class="hud" id="hud" hidden>
       <div class="pill" id="p-level"><b id="h-level">1</b></div>
       <div class="pill" id="p-score"><span class="lbl">Score</span><b id="h-score">0</b><span class="lbl" id="h-target"></span></div>
+      <div class="pill" id="p-goals" hidden></div>
       <div class="pill" id="p-moves"><b id="h-moves">20</b><span class="lbl" id="h-moves-lbl">moves</span></div>
       <div class="pill" id="p-ice" hidden>❄ <b id="h-ice">0</b></div>
       <div class="pill" id="p-kelp" hidden>🌿 <b id="h-kelp">0</b></div>
       <button class="pill btn-hint" id="hint" type="button" aria-label="Hint">💡</button>
       <button class="pill btn-pause" id="pause" type="button" aria-label="Pause">❚❚</button>
     </div>
+    <p class="tip" id="tip" role="status" hidden></p>
     <div class="banner" id="banner"></div>
 
     <section class="overlay" id="menu">
@@ -57,6 +59,7 @@
           <li><b>Swap</b> two neighbouring tiles to line up 3 or more of the same kind. Drag a tile, or tap one and then the other.</li>
           <li>Match <b>4</b> for a line tile, an <b>L or T</b> for a bomb, <b>5</b> for a rainbow. Matching them sets them off.</li>
           <li><b>Levels:</b> reach the target score before the moves run out. Break all the ice ❄ and cut all the kelp 🌿 by matching on them.</li>
+          <li><b>Treasure dives:</b> clear the tiles under a chest to sink it to the bottom row, and collect the tiles shown. Save moves for more stars.</li>
           <li><b>Rush:</b> score as much as you can in 90 seconds.</li>
           <li>Stuck? Tap 💡 or press <b>H</b> for a hint. Keys: arrows and Space. Esc pauses.</li>
         </ul>
@@ -80,6 +83,7 @@
         <p class="end-score" id="end-score"></p>
         <p class="tag" id="end-text"></p>
         <button class="btn primary" id="end-primary" type="button">Next level</button>
+        <button class="btn" id="end-dives" type="button" hidden>Try a treasure dive</button>
         <button class="btn" id="end-secondary" type="button">Menu</button>
       </div>
     </section>

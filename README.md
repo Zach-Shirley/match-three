@@ -2,7 +2,7 @@
 
 **Status: Finished (v1.1, December 2026).** Playable on desktop and phones, installable, plays offline.
 
-A sea-glass match-three puzzle. Swap neighbouring tiles to line up three or more of a kind. Longer lines and corners make special tiles that clear rows, blast areas or wipe out a whole colour. There are 24 levels, some with ice to break and kelp to cut, plus a 90-second Rush.
+A sea-glass match-three puzzle. Swap neighbouring tiles to line up three or more of a kind. Longer lines and corners make special tiles that clear rows, blast areas or wipe out a whole colour. There are 24 levels, some with ice to break and kelp to cut, 12 treasure dives, and a 90-second Rush.
 
 **Play:** https://zach-shirley.github.io/match-three/
 
@@ -14,6 +14,9 @@ A sea-glass match-three puzzle. Swap neighbouring tiles to line up three or more
 - Keyboard: arrows move the cursor, Space picks a tile, then an arrow swaps it. H shows a hint. One also appears after 7 idle seconds.
 - 4 in a line makes a line tile that clears a row or column. An L or T shape makes a bomb that clears the 3×3 around it. 5 in a line makes a rainbow: swap it with any tile to clear every tile of that kind. Specials caught in a blast go off too.
 - **Levels:** reach the target score within the moves. Ice levels also need every ice square broken, by clearing the tile on top of it. From level 13, kelp ties some tiles down: a wrapped tile can't be swapped, but a match through it cuts one strand and the tile stays. Every strand must be cut. Leftover moves are worth 60 points each. Stars are for beating the target by a margin.
+- **Treasure dives** open after level 2. There's no score to reach: clear the tiles under a chest to sink it to the bottom row, and collect the tiles shown at the top. Chests never match or blow up. Stars are for finishing with moves left.
+- Three unbeaten levels are open at a time, so one hard level never stops you.
+- Short tips appear once each, when something first matters.
 - **Rush:** score as much as you can in 90 seconds.
 - Chain reactions multiply the points (up to ×6). If no move is left, the board shuffles. Esc or P pauses.
 
@@ -35,7 +38,10 @@ Vite and TypeScript with no runtime dependencies, drawn on a 2D canvas. `src/eng
 
 ## Verification
 
-- `npm test` (8 tests):
+- `npm test` (39 tests):
+  - chests never match, survive blasts, stay put in a shuffle, sink and come up at the bottom;
+  - dives are won by chests and tiles, with stars from moves left, and each one is beaten by the test player;
+  - which levels are open, and hints only offer swaps that match;
   - 200 new boards start with no lines and at least one move;
   - a swap that makes no line is refused;
   - three in a row clears, scores and refills;
@@ -54,7 +60,7 @@ Vite and TypeScript with no runtime dependencies, drawn on a 2D canvas. `src/eng
 
 ## Known limitations
 
-- 12 fixed levels with random boards, so a level plays differently each time.
+- Fixed levels with random boards, so a level plays differently each time.
 - Stars and the Rush best are stored per device (localStorage).
 
 ## Story

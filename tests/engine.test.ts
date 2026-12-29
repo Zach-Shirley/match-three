@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Board, LEVELS, N, type Tile } from '../src/engine';
+import { Board, FIRST_DIVE, isOpen, LEVELS, N, type Tile } from '../src/engine';
 import { play } from './greedy';
 
 let id = 100000;
@@ -141,5 +141,48 @@ describe('Match Three', () => {
   it.each(PROOF.map((seed, i) => [i + 13, seed]))('level %i is clearable (greedy player wins deal %i)', (lv, seed) => {
     const b = play(new Board(LEVELS[lv - 1], seed));
     expect(b.won).toBe(true);
+  }, 120000);
+});
+
+describe('treasure dives', () => {
+  const chest = () => ({ kind: -1, special: 'chest', id: id++ }) as Tile;
+  it('a chest never matches, survives a blast, sinks when the tiles under it clear, and comes up at the bottom', () => {
+    const b = new Board(null, 12); const rows = [...BG];
+    put(rows, 0, 7, '00'); put(rows, 3, 7, '0'); setGrid(b, rows);
+    b.grid[6][0] = chest(); b.grid[3][5] = chest(); b.grid[3][6] = chest(); b.grid[3][7] = chest();
+    expect(b.runs()).toEqual([]);                      // three chests in a row are not a line
+    b.grid[7][1]!.special = 'bomb';                    // this blast reaches the chest at 0,6
+    expect(b.swap(2, 7, 3, 7)).toBe(true);
+    const steps = b.settle();
+    expect(steps.flatMap(s => s.cleared).some(c => c.tile.special === 'chest')).toBe(false);
+    expect(steps.flatMap(s => s.sunk).length).toBeGreaterThanOrEqual(1);
+    expect(b.grid[7].some(t => t!.special === 'chest')).toBe(false);
+    expect(full(b)).toBe(true);
+  });
+  it('a dive is won by its chests and tiles, and its stars come from moves left', () => {
+    const b = new Board({ moves: 20, target: 0, chests: ['c.......', ...Array(7).fill('........')], collect: [[2, 5]] }, 5);
+    expect(b.chestsLeft).toBe(1); expect(b.wanted(2)).toBe(5); expect(b.won).toBe(false);
+    b.grid[0][0] = { kind: 1, special: 'none', id: id++ }; expect(b.won).toBe(false);
+    b.got[2] = 7; expect(b.collectLeft).toBe(0); expect(b.won).toBe(true);
+    b.movesLeft = 6; expect(b.stars()).toBe(3); b.movesLeft = 3; expect(b.stars()).toBe(2); b.movesLeft = 2; expect(b.stars()).toBe(1);
+  });
+  it('a shuffle leaves chests where they are', () => {
+    const b = new Board(LEVELS[FIRST_DIVE + 9], 4), where = () => b.grid.flat().flatMap((t, i) => t!.special === 'chest' ? [i] : []);
+    const before = where(); expect(before.length).toBe(4); b.shuffle(); expect(where()).toEqual(before);
+  });
+  it('levels keep their places; three unbeaten levels are open at once; dives open after level 2', () => {
+    expect(FIRST_DIVE).toBe(24); expect(LEVELS.length).toBe(36);
+    expect([0, 1, 2, 3, 24].map(i => isOpen(i, []))).toEqual([true, true, true, false, false]);
+    expect([3, 4, 5, 24, 26, 27].map(i => isOpen(i, [1, 1]))).toEqual([true, true, false, true, true, false]);
+  });
+  it('the hint only offers swaps that match', () => {
+    const b = new Board(LEVELS[FIRST_DIVE], 6);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (const [dx, dy] of [[1, 0], [0, 1]]) if (b.worth(x, y, x + dx, y + dy) !== null) {
+      const c = new Board(LEVELS[FIRST_DIVE], 6); expect(c.swap(x, y, x + dx, y + dy)).toBe(true);
+    }
+  });
+  it.each(LEVELS.slice(FIRST_DIVE).map((_, i) => [i + 1]))('dive %i can be cleared (greedy player, one of five deals)', d => {
+    let won = false; for (let s = 1; s <= 5 && !won; s++) won = play(new Board(LEVELS[FIRST_DIVE + d - 1], s)).won;
+    expect(won).toBe(true);
   }, 120000);
 });
