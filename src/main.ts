@@ -1,5 +1,5 @@
 import './style.css';
-import { Board, FIRST_DIVE, isOpen, LEVELS, N, RUSH_TIME, type Special, type Step } from './engine';
+import { Board, FIRST_DIVE, isOpen, LEVELS, N, RUSH_TIME, SPLASH_AT, SPLASH_MAX, type Special, type Step } from './engine';
 import { getPrefs, setMusic, setPlaying, setSfx, sfx, unlock } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -24,6 +24,7 @@ let timeLeft = RUSH_TIME, idleFor = 0, resolveWait = 0, lastShuffles = 0, clock 
 let sel: { x: number; y: number } | null = null;
 const cursor = { x: 3, y: 3, show: false };
 let hint: [number, number, number, number] | null = null;
+let aiming = false, aim: { x: number; y: number } | null = null, hadSplashes = 0;   // choosing where a splash goes
 let nudge: { a: [number, number]; b: [number, number]; t: number } | null = null;
 let last = performance.now();
 const disp = new Map<number, { x: number; y: number; vy: number }>();
@@ -38,13 +39,16 @@ function resize() {
   W = innerWidth; H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr;
   cv.style.width = `${W}px`; cv.style.height = `${H}px`;
-  const top = 60, under = H > 560 ? 52 : 0;   // room for a tip under the board; on a sideways phone it sits beside it
+  const upright = W < H * 0.9;   // the splash button goes under the board on an upright screen, beside it otherwise
+  const top = 60, under = H > 560 ? (upright ? 132 : 52) : 0;   // room for a tip under the board; on a sideways phone it sits beside it
   C = Math.floor(Math.min((W - 20) / N, (H - top - under - 16) / N, 76));
   bx = Math.round((W - C * N) / 2);
   by = Math.round(top + (H - top - under - 8 - C * N) / 2);
   const t = $('tip').style;
-  if (under) { t.left = '50%'; t.top = `${by + C * N + 16}px`; t.maxWidth = `${Math.min(W - 24, 460)}px`; t.transform = 'translateX(-50%)'; }
+  if (under) { t.left = '50%'; t.top = `${by + C * N + (upright ? 92 : 16)}px`; t.maxWidth = `${Math.min(W - 24, 460)}px`; t.transform = 'translateX(-50%)'; }
   else { t.left = `${bx + C * N + 20}px`; t.top = `${by}px`; t.maxWidth = `${bx - 32}px`; t.transform = 'none'; }
+  const s = $('splash').style;
+  if (upright) { s.setProperty('--size', '68px'); s.left = `${W / 2 - 34}px`; s.top = `${by + C * N + 14}px`; } else { const size = H > 560 && bx > 130 ? 96 : 68; s.setProperty('--size', `${size}px`); s.left = `${Math.max(8, bx - size - Math.min(28, (bx - size) / 2))}px`; s.top = `${by + C * N / 2 - size / 2}px`; }
 }
 addEventListener('resize', resize); resize();
 
@@ -219,6 +223,12 @@ function draw() {
   // selection / cursor
   if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(bx + sel.x * C + 2, by + sel.y * C + 2, C - 4, C - 4, C * 0.2); g.stroke(); }
   if (cursor.show && state !== 'menu') { g.strokeStyle = '#ffe66d'; g.lineWidth = 3; g.setLineDash([6, 4]); g.beginPath(); g.roundRect(bx + cursor.x * C + 1, by + cursor.y * C + 1, C - 2, C - 2, C * 0.2); g.stroke(); g.setLineDash([]); }
+  if (aiming && aim && state === 'idle') {
+    const cells = board.splashCells(aim.x, aim.y), xs = cells.map(c => c[0]), ys = cells.map(c => c[1]);
+    const x = bx + Math.min(...xs) * C, y = by + Math.min(...ys) * C, w = (Math.max(...xs) - Math.min(...xs) + 1) * C, h = (Math.max(...ys) - Math.min(...ys) + 1) * C;
+    g.fillStyle = `rgba(120, 225, 255, ${0.3 + 0.08 * Math.sin(clock * 7)})`; g.strokeStyle = '#d8f8ff'; g.lineWidth = 4;
+    g.beginPath(); g.roundRect(x + 2, y + 2, w - 4, h - 4, C * 0.25); g.fill(); g.stroke();
+  }
   g.font = `900 ${Math.max(16, C * 0.42)}px ui-rounded, system-ui, sans-serif`; g.textAlign = 'center';
   for (const t of texts) { g.globalAlpha = Math.max(0, 1 - t.t / 0.9); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,30,40,0.6)'; g.lineWidth = 4; const yy = by + (t.y + 0.5) * C - t.t * 40; g.strokeText(t.text, bx + (t.x + 0.5) * C, yy); g.fillText(t.text, bx + (t.x + 0.5) * C, yy); }
   g.globalAlpha = 1;
@@ -306,11 +316,33 @@ function frame(now: number) {
   if (state === 'idle') {
     if (mode === 'rush' && timeLeft <= 0) endGame();
     idleFor += dt;
+    if (aiming) idleFor = 0;
     if (idleFor > (tip === 'swap' ? 1.2 : 7) && !hint) hint = bestMove();
   }
   draw();
   requestAnimationFrame(frame);
 }
+/** Pick up a splash, or put it back. With no moves left it stays in hand: it's the last chance. */
+function aimSplash(on = !aiming) {
+  if (on && (!['idle', 'swap', 'resolve'].includes(state) || !board.splashes)) { sfx('nope'); return; }
+  if (!on && board.movesLeft <= 0) return;
+  aiming = on; sel = null; hint = null; idleFor = 0;
+  aim = on && cursor.show ? { x: cursor.x, y: cursor.y } : null;
+  if (on) { sfx('select'); if (tip !== 'last') say('Now tap where it should burst.'); } else hideSaid();
+  hud();
+}
+function doSplash(x: number, y: number) {
+  if (state !== 'idle' || !board.splash(x, y)) return;
+  aiming = false; aim = null; hint = null; idleFor = 0; hadSplashes = board.splashes;
+  hideSaid(); if (tip === 'splash' || tip === 'last') { tip = null; $('tip').hidden = true; }
+  beams.push({ x, y, special: 'bomb', t: 0 });
+  for (let i = 0; i < 26; i++) { const a = Math.random() * 6.3, v = 120 + Math.random() * 330; sparks.push({ x: bx + (x + 0.5) * C, y: by + (y + 0.5) * C, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, t: 0, color: '#9fe8ff' }); }
+  sfx('bomb'); state = 'resolve'; resolveWait = 0.1; hud();
+}
+/** A line under the board that isn't one of the once-only tips. */
+let said = false;
+function say(text: string) { said = true; $('tip').textContent = text; $('tip').hidden = false; }
+function hideSaid() { if (!said) return; said = false; if (tip) $('tip').textContent = TIPS[tip]; else $('tip').hidden = true; }
 function trySwap(x1: number, y1: number, x2: number, y2: number) {
   if (state !== 'idle') return;
   if (x2 < 0 || y2 < 0 || x2 >= N || y2 >= N) return;
@@ -339,6 +371,8 @@ const TIPS = {
   kelp: 'Tied tiles can\'t be swapped. Match them to cut them loose.',
   chest: 'Clear the tiles under a chest to sink it to the bottom row.',
   collect: 'Collect the tiles shown at the top. Others don\'t count here.',
+  splash: 'You filled a splash! Tap it, then burst any patch. It costs no move.',
+  last: 'No moves left, but you still have a splash. Tap where it should burst!',
 } as const;
 type Tip = keyof typeof TIPS;
 let tip: Tip | null = null, tipAt = 0;
@@ -364,10 +398,14 @@ function checkEnd() {
     const bonus = board.movesLeft * 60;
     board.score += bonus;
     endGame(bonus);
-  } else if (board.movesLeft <= 0) endGame();
+  } else if (board.movesLeft <= 0) {
+    if (!board.splashes) return endGame();
+    tip = 'last'; tipAt = board.moves; said = false; $('tip').textContent = TIPS.last; $('tip').hidden = false;   // every time, not once
+    aimSplash(true);
+  }
 }
 function endGame(bonus = 0) {
-  state = 'over'; setPlaying(false); sel = null; hint = null; tip = null; $('tip').hidden = true;
+  state = 'over'; setPlaying(false); sel = null; hint = null; tip = null; aiming = said = false; $('splash').hidden = true; $('tip').hidden = true;
   $('end-dives').hidden = true;
   const score = board.score;
   if (mode === 'rush') {
@@ -387,7 +425,7 @@ function endGame(bonus = 0) {
     $('end-stars').innerHTML = '★'.repeat(st) + `<i>${'★'.repeat(3 - st)}</i>`;
     $('end-score').textContent = score.toLocaleString();
     $('end-text').textContent = bonus ? `Includes ${bonus.toLocaleString()} bonus for ${bonus / 60} move${bonus === 60 ? '' : 's'} left.` : 'Cleared on the last move!';
-    if (!LEVELS[levelIdx].target && st < 3) $('end-text').textContent += ` Finish with ${Math.ceil(LEVELS[levelIdx].moves * (st === 2 ? 0.3 : 0.12))} moves left for ${st === 2 ? '★★★' : '★★'}.`;
+    if (st < 3) $('end-text').textContent += ` Finish with ${Math.ceil(LEVELS[levelIdx].moves * (st === 2 ? 0.3 : 0.12))} moves left for ${st === 2 ? '★★★' : '★★'}.`;
     const next = afterThis();
     $('end-primary').textContent = next < 0 ? 'Play again' : next === levelIdx + 1 ? (next < FIRST_DIVE ? 'Next level' : 'Next dive') : `Play ${levelName(next).toLowerCase()}`;
     if (!hadDives && isOpen(FIRST_DIVE, stars)) { $('end-text').textContent = 'Treasure dives are open! Sink the chests and collect tiles.'; $('end-dives').hidden = false; }
@@ -408,7 +446,7 @@ function start(m: Mode, li = levelIdx) {
   lastShuffles = 0; disp.clear(); pops.length = 0; texts.length = 0; beams.length = 0; sparks.length = 0;
   // tiles drop in at the start
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) disp.set(board.grid[y][x]!.id, { x, y: y - N - 1 - x * 0.15, vy: 0 });
-  timeLeft = RUSH_TIME; sel = null; hint = null; idleFor = 0;
+  timeLeft = RUSH_TIME; sel = null; hint = null; idleFor = 0; aiming = said = false; aim = null; hadSplashes = 0;
   state = 'idle'; hideAll(); $('hud').hidden = false;
   setPlaying(true);
   const L = LEVELS[li];
@@ -425,6 +463,17 @@ function hud() {
   $('p-goals').hidden = !goals.length;
   const html = goals.map(([i, n]) => `<span class="goal">${i}<b class="${n ? '' : 'done'}">${n || '✓'}</b></span>`).join('');
   if ($('p-goals').dataset.html !== html) { $('p-goals').dataset.html = html; $('p-goals').innerHTML = html; }
+  const sp = $('splash');
+  sp.hidden = !lv?.splash;
+  if (lv?.splash) {
+    const n = board.splashes;
+    sp.style.setProperty('--fill', String(n >= SPLASH_MAX ? 1 : board.charge / SPLASH_AT));
+    sp.classList.toggle('ready', n > 0); sp.classList.toggle('on', aiming);
+    $('splash-n').textContent = n ? String(n) : '';
+    sp.setAttribute('aria-label', n ? `Splash: ${n} ready` : `Splash: ${Math.round(board.charge / SPLASH_AT * 100)}% full`);
+    if (n > hadSplashes) { sfx('made'); showTip('splash'); sp.classList.remove('pop'); void sp.offsetWidth; sp.classList.add('pop'); }
+    hadSplashes = n;
+  }
   $('h-score').textContent = board.score.toLocaleString();
   $('h-target').textContent = lv?.target ? `/ ${lv.target.toLocaleString()}` : '';
   $('p-score').classList.toggle('goal-ok', !!lv && board.score >= lv.target);
@@ -455,7 +504,7 @@ function syncToggles() {
   $('sfx-btn').setAttribute('aria-pressed', String(p.sfx)); $('sfx-btn').textContent = `🔊 Sound: ${p.sfx ? 'On' : 'Off'}`;
 }
 function openMenu() {
-  state = 'menu'; setPlaying(false); $('hud').hidden = true; sel = null; hint = null; tip = null; $('tip').hidden = true;
+  state = 'menu'; setPlaying(false); $('hud').hidden = $('splash').hidden = true; sel = null; hint = null; tip = null; aiming = said = false; $('tip').hidden = true;
   board = new Board(LEVELS[2], 77); disp.clear();
   const st = store.stars, total = st.reduce((a, b) => a + (b || 0), 0);
   const bits = [];
@@ -487,7 +536,8 @@ click('how-btn', () => show('how'));
 click('how-close', openMenu);
 click('end-dives', () => start('level', FIRST_DIVE));
 click('pause', pause);
-click('hint', () => { if (state === 'idle') { hint = bestMove(); idleFor = 0; } });
+$('splash').addEventListener('click', () => { unlock(); $('splash').blur(); aimSplash(); });
+click('hint', () => { if (state === 'idle' && !aiming) { hint = bestMove(); idleFor = 0; } });
 click('resume', resume);
 click('restart', () => start(mode, levelIdx));
 click('quit', openMenu);
@@ -511,10 +561,12 @@ cv.addEventListener('pointerdown', e => {
   if (state !== 'idle') return;
   const c = cellAt(e.clientX, e.clientY); if (!c) { sel = null; return; }
   cursor.show = false;
+  if (aiming) { aim = c; cv.setPointerCapture(e.pointerId); return; }
   drag = { x: c.x, y: c.y, px: e.clientX, py: e.clientY, id: e.pointerId };
   cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener('pointermove', e => {
+  if (aiming) { aim = cellAt(e.clientX, e.clientY); return; }   // the patch follows the finger or mouse until you let go
   if (!drag || drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.px, dy = e.clientY - drag.py;
   if (Math.hypot(dx, dy) < C * 0.35) return;
@@ -523,6 +575,7 @@ cv.addEventListener('pointermove', e => {
   else trySwap(d.x, d.y, d.x, d.y + Math.sign(dy));
 });
 cv.addEventListener('pointerup', e => {
+  if (aiming) { const c = cellAt(e.clientX, e.clientY); if (c && aim) doSplash(c.x, c.y); return; }
   if (!drag || drag.id !== e.pointerId) return;
   const d = drag; drag = null;
   if (state !== 'idle') return;
@@ -542,18 +595,21 @@ addEventListener('keydown', e => {
     const [dx, dy] = mv[k];
     if (sel && state === 'idle') { trySwap(sel.x, sel.y, sel.x + dx, sel.y + dy); cursor.x = Math.max(0, Math.min(N - 1, sel?.x ?? cursor.x)); return; }
     cursor.x = Math.max(0, Math.min(N - 1, cursor.x + dx)); cursor.y = Math.max(0, Math.min(N - 1, cursor.y + dy)); cursor.show = true;
+    if (aiming) aim = { x: cursor.x, y: cursor.y };
     return;
   }
   if (playing && (k === ' ' || k === 'enter')) {
     e.preventDefault(); cursor.show = true;
     if (state !== 'idle') return;
+    if (aiming) { if (aim) doSplash(cursor.x, cursor.y); else aim = { x: cursor.x, y: cursor.y }; return; }
     if (sel && sel.x === cursor.x && sel.y === cursor.y) sel = null;
     else { sel = { x: cursor.x, y: cursor.y }; sfx('select'); }
     return;
   }
-  if (playing && k === 'h' && state === 'idle') { hint = bestMove(); idleFor = 0; return; }
+  if (playing && k === 's' && !$('splash').hidden && !e.repeat) { cursor.show = true; aimSplash(); return; }
+  if (playing && k === 'h' && state === 'idle' && !aiming) { hint = bestMove(); idleFor = 0; return; }
   if (k === 'escape' || k === 'p') {
-    if (playing) { if (k === 'escape' && sel) { sel = null; return; } return pause(); }
+    if (playing) { if (k === 'escape' && aiming && board.movesLeft > 0) { aimSplash(false); return; } if (k === 'escape' && sel) { sel = null; return; } return pause(); }
     if (state === 'paused') return resume();
     if (k === 'escape' && !$('how').hidden) return openMenu();
     if (k === 'escape' && (!$('end').hidden || !$('levels').hidden)) return openMenu();
@@ -574,5 +630,5 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   get board() { return board; },
   get state() { return state; },
   get layout() { return { bx, by, C }; },
-  start, trySwap, best: bestMove,
+  start, trySwap, best: bestMove, splash: doSplash, aim: aimSplash,
 };

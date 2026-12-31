@@ -189,3 +189,35 @@ describe('treasure dives', () => {
     expect(won).toBe(true);
   }, 120000);
 });
+
+describe('splashes', () => {
+  it('fill from cleared tiles from level 3 on, and never go over the most you can save', () => {
+    for (const [li, any] of [[0, false], [2, true], [23, true], [FIRST_DIVE, false]] as const) {
+      const b = new Board({ ...LEVELS[li], moves: 60, target: 1e9 }, 5);
+      let top = 0;
+      for (let i = 0; i < 60; i++) { const m = b.findMove(); if (!m) break; b.swap(...m); b.settle(); top = Math.max(top, b.splashes); expect(b.splashes).toBeLessThanOrEqual(3); }
+      expect(top > 0).toBe(any);
+    }
+    expect(new Board(null, 5).splash(3, 3)).toBe(false);
+  });
+  it('one bursts a 3x3 patch, breaks ice, cuts one strand of kelp and costs no move', () => {
+    const b = new Board({ moves: 10, target: 1e9, splash: true, ice: Array(8).fill('########') }, 9);
+    b.grid[4][4]!.kelp = 2; const id = b.grid[4][4]!.id;
+    expect(b.splash(4, 4)).toBe(false);   // none saved
+    b.splashes = 1; expect(b.splash(4, 4)).toBe(true);
+    const s = b.step()!;
+    expect(s.cleared.length).toBe(8); expect(s.iceBroken.length).toBe(8); expect(s.kelpCut).toEqual([{ x: 4, y: 4 }]);
+    expect(b.grid.flat().find(t => t?.id === id)!.kelp).toBe(1);
+    b.settle(); expect(b.movesLeft).toBe(10); expect(b.splashes).toBeLessThanOrEqual(1);
+  });
+  it('in a corner it bursts what is there, and it sets off special tiles, a rainbow too', () => {
+    const b = new Board({ moves: 10, target: 1e9, splash: true }, 11);
+    b.splashes = 2; b.splash(0, 0); expect(b.step()!.cleared.length).toBe(4); b.settle();
+    b.grid[4][4]!.special = 'rainbow'; b.splashes = 1; b.splash(4, 4);
+    expect(b.step()!.cleared.length).toBeGreaterThan(9);
+  });
+  it('works after the last move, so a saved one can still win', () => {
+    const b = new Board({ moves: 10, target: 50, splash: true }, 13);
+    b.movesLeft = 0; b.splashes = 1; expect(b.splash(3, 3)).toBe(true); b.settle(); expect(b.won).toBe(true); expect(b.stars()).toBe(1);
+  });
+});

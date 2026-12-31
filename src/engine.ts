@@ -8,7 +8,9 @@ export type Special = 'none' | 'row' | 'col' | 'bomb' | 'rainbow' | 'chest';
 /** kelp: strands of seaweed tied round a tile (0-2). A wrapped tile can't be swapped; matching it cuts one strand and the tile stays. */
 export interface Tile { kind: number; special: Special; id: number; kelp?: number }
 export type Cell = Tile | null;
-export interface Level { moves: number; target: number; ice?: string[]; kinds?: number; kelp?: string[]; chests?: string[]; collect?: [number, number][] }
+export interface Level { moves: number; target: number; ice?: string[]; kinds?: number; kelp?: string[]; chests?: string[]; collect?: [number, number][]; splash?: boolean }
+/** Splashes: every SPLASH_AT tiles cleared fill one, and up to SPLASH_MAX can be saved. A splash bursts a 3x3 patch anywhere, and costs no move. */
+export const SPLASH_AT = 45, SPLASH_MAX = 3;
 
 // ice maps: '#' = ice under the tile. Rows top to bottom.
 const ICE_A = ['........', '........', '..####..', '..####..', '..####..', '..####..', '........', '........'];
@@ -55,6 +57,7 @@ LEVELS.push(
   { moves: 32, target: 3000, ice: ICE_G, kelp: KELP_B },
   { moves: 36, target: 3800, kelp: KELP_C, ice: ICE_B },
 );
+for (let i = 2; i < LEVELS.length; i++) LEVELS[i].splash = true;   // from level 3 to 24
 // chest maps: 'c' = a chest dealt there
 const CH = (...rows: string[]) => [...rows, ...Array(8 - rows.length).fill('........')];
 /** Treasure dives (from index 24): no score target. Sink every chest and collect the tiles asked for: [kind, how many]. */
@@ -112,6 +115,7 @@ export class Board {
   chain = 0;
   shuffles = 0;
   got: number[] = Array(KINDS).fill(0);   // tiles of each kind cleared so far
+  splashes = 0; charge = 0;   // splashes saved up, and tiles towards the next one
   private nextId = 1;
   private r: () => number;
   constructor(public level: Level | null, seed = Date.now()) {
@@ -139,9 +143,7 @@ export class Board {
   get won() { return !!this.level && this.score >= this.level.target && this.iceLeft === 0 && this.kelpLeft === 0 && this.chestsLeft === 0 && this.collectLeft === 0; }
   stars() {
     if (!this.level || !this.won) return 0;
-    if (!this.level.target) { const left = this.movesLeft / this.level.moves; return left >= 0.3 ? 3 : left >= 0.12 ? 2 : 1; }   // dives: finish with moves to spare
-    const extra = this.score / this.level.target;
-    return extra >= 1.8 ? 3 : extra >= 1.35 ? 2 : 1;
+    const left = this.movesLeft / this.level.moves; return left >= 0.3 ? 3 : left >= 0.12 ? 2 : 1;   // finish with moves to spare
   }
   private newTile(kind?: number): Tile { return { kind: kind ?? Math.floor(this.r() * this.kinds), special: 'none', id: this.nextId++ }; }
   private fillNoMatches() {
@@ -234,7 +236,7 @@ export class Board {
   }
 
   // ---- a move ----
-  private pending: { swap?: [number, number, number, number]; forced?: Set<string>; rainbowKind?: number; rainbowAt?: [number, number]; bothSpecial?: boolean } | null = null;
+  private pending: { swap?: [number, number, number, number]; forced?: Set<string>; rainbowKind?: number; rainbowAt?: [number, number]; splash?: boolean } | null = null;
   /** Try to swap two neighbours. Returns false (and changes nothing) if it wouldn't match. */
   swap(x1: number, y1: number, x2: number, y2: number) {
     if (Math.abs(x1 - x2) + Math.abs(y1 - y2) !== 1 || this.movesLeft <= 0) return false;
@@ -262,6 +264,15 @@ export class Board {
       forced.add(`${x1},${y1}`); forced.add(`${x2},${y2}`);
       this.pending.forced = forced;
     }
+    return true;
+  }
+  /** The cells a splash at x, y would burst. */
+  splashCells(x: number, y: number) { const out: [number, number][] = []; for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 1; xx++) if (this.at(xx, yy)) out.push([xx, yy]); return out; }
+  /** Burst a 3x3 patch: breaks ice, cuts a strand of kelp and sets off special tiles, but costs no move. */
+  splash(x: number, y: number) {
+    if (!this.splashes || !this.at(x, y)) return false;
+    this.splashes--; this.chain = 0;
+    this.pending = { forced: new Set(this.splashCells(x, y).map(c => c.join())), splash: true };
     return true;
   }
   /** Resolve one round of clearing + falling. Returns null once the board is settled. */
@@ -308,7 +319,7 @@ export class Board {
       const [x, y] = k.split(',').map(Number);
       const t = this.grid[y][x];
       if (!t || t.special === 'none' || t.special === 'chest' || blasted.has(k)) continue;
-      if (t.special === 'rainbow' && !forced?.has(k)) {
+      if (t.special === 'rainbow' && (!forced?.has(k) || this.pending?.splash)) {
         // a rainbow caught in a blast clears the most common kind
         const counts = Array(this.kinds).fill(0); for (const row of this.grid) for (const c of row) if (c && c.kind >= 0 && c.special !== 'rainbow') counts[c.kind]++;
         const kind = counts.indexOf(Math.max(...counts));
@@ -344,6 +355,11 @@ export class Board {
     }
     st.points = (st.cleared.length * 10 + st.made.length * 50 + st.iceBroken.length * 20 + st.kelpCut.length * 30 + st.sunk.length * 200) * Math.min(this.chain, 6);
     this.score += st.points;
+    if (this.level?.splash) {
+      this.charge += st.cleared.length;
+      while (this.charge >= SPLASH_AT && this.splashes < SPLASH_MAX) { this.charge -= SPLASH_AT; this.splashes++; }
+      if (this.splashes >= SPLASH_MAX) this.charge = 0;
+    }
     // gravity and refill
     for (let x = 0; x < N; x++) {
       let w = N - 1;

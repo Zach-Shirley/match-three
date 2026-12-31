@@ -119,3 +119,15 @@ html, body { margin: 0; height: 100%; background: #0f2f3a; overflow: hidden; tou
 }
 @media (max-width: 385px) { #hud { gap: 3px; } .pill b { font-size: 14px; } .pill { padding: 5px 6px; gap: 4px; } #p-score, #p-moves { padding: 3px 5px; } #hud .hb { min-width: 34px; padding: 5px; } }
 @media (max-width: 350px) { #hud { left: 5px; right: 5px; gap: 2px; } .pill b { font-size: 12px; } .pill { padding: 5px 4px; gap: 2px; } #hud .hb { min-width: 30px; } #h-target:not(:empty), #h-moves-lbl { font-size: 9px; } }
+/* the splash button: it fills with water as tiles clear, and the number says how many are saved */
+.splash { position: fixed; z-index: 5; width: var(--size, 68px); height: var(--size, 68px); padding: 0; border-radius: 50%; border: 3px solid rgba(160, 225, 240, 0.45); background: #0b2c36; color: #6fb6c8; cursor: pointer; touch-action: manipulation; isolation: isolate; }
+.splash[hidden] { display: none; }
+.splash .water { position: absolute; inset: 3px; z-index: -1; border-radius: 50%; background: linear-gradient(0deg, #2f9fd0 calc(var(--fill, 0) * 100%), transparent calc(var(--fill, 0) * 100%)); opacity: 0.75; }
+.splash svg { width: 70%; height: 70%; margin: 15%; display: block; }
+.splash b { position: absolute; right: -7px; top: -7px; min-width: 26px; height: 26px; line-height: 26px; border-radius: 13px; font-size: 16px; font-weight: 900; color: #2a1a04; background: #ffd166; }
+.splash b:empty { display: none; }
+.splash.ready { color: #d3f6ff; border-color: #9fe8ff; box-shadow: 0 0 22px rgba(110, 215, 255, 0.6); }
+.splash.on { background: #1c6f94; border-color: #fff; transform: scale(1.1); }
+.splash.pop { animation: splash-pop 0.5s ease-out; }
+.splash:focus-visible { outline: 3px solid var(--warm); outline-offset: 3px; }
+@keyframes splash-pop { 40% { transform: scale(1.3); } }
