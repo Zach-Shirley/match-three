@@ -131,3 +131,5 @@ html, body { margin: 0; height: 100%; background: #0f2f3a; overflow: hidden; tou
 .splash.pop { animation: splash-pop 0.5s ease-out; }
 .splash:focus-visible { outline: 3px solid var(--warm); outline-offset: 3px; }
 @keyframes splash-pop { 40% { transform: scale(1.3); } }
+/* sideways phones: the level name fits over the board and stays clear of the tip beside it */
+@media (max-height: 520px) { .banner { font-size: 22px; } }
