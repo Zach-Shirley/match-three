@@ -518,7 +518,7 @@ function openLevels() {
   $('level-grid').innerHTML = LEVELS.map((lv, i) => {
     const s = st[i] || 0, locked = !isOpen(i, st), dive = i >= FIRST_DIVE;
     const goal = dive ? `<span class="icons">${lv.chests ? icon(-1, 'chest') : ''}${(lv.collect ?? []).map(([k]) => icon(k)).join('')}${lv.kelp ? '🌿' : ''}${lv.ice ? '❄' : ''}</span>` : '';
-    return (i === FIRST_DIVE ? `<h3>Treasure dives${isOpen(i, st) ? '' : ' <em>open after level 2</em>'}</h3>` : '') + `<button class="level" type="button" data-i="${i}" ${locked ? 'disabled' : ''}><b>${dive ? i - FIRST_DIVE + 1 : i + 1}</b>${dive ? `${goal}<em>${lv.moves} moves</em>` : `<span>${lv.kelp ? '🌿 ' : ''}${lv.ice ? '❄ ' : ''}${lv.target.toLocaleString()}</span><em>★★★ ${Math.ceil(lv.target * 1.8).toLocaleString()}</em>`}${locked ? '<span class="lock">🔒</span>' : `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span>`}</button>`;
+    return (i === FIRST_DIVE ? `<h3>Treasure dives${isOpen(i, st) ? '' : ' <em>open after level 2</em>'}</h3>` : '') + `<button class="level" type="button" data-i="${i}" ${locked ? 'disabled' : ''}><b>${dive ? i - FIRST_DIVE + 1 : i + 1}</b>${dive ? `${goal}<em>${lv.moves} moves</em>` : `<span>${lv.kelp ? '🌿 ' : ''}${lv.ice ? '❄ ' : ''}${lv.target.toLocaleString()}</span><em>${lv.moves} moves</em>`}${locked ? '<span class="lock">🔒</span>' : `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span>`}</button>`;
   }).join('');
   show('levels');
 }
